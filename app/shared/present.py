@@ -224,6 +224,7 @@ def reliability_snapshot(db: Session) -> dict[str, Any]:
             "unnecessary": 0,
             "total": 0,
             "lead_avg": None,
+            "pictogram_ok": 0,
             "trend": [],
         }
     timely = 0
@@ -253,6 +254,7 @@ def reliability_snapshot(db: Session) -> dict[str, Any]:
         "unnecessary": fa,
         "total": len(rows),
         "lead_avg": lead_avg,
+        "pictogram_ok": per_10,
         "trend": [],
     }
 

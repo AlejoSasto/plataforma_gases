@@ -1,37 +1,50 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header %}
-{% block page_title %}Cargar datos{% endblock %}
+{% from "components/macros.html" import page_header, upload_zone, button, empty_state %}
+{% block page_title %}{{ copy.NAV.cargar }}{% endblock %}
 {% block content %}
-{{ page_header("Cargar datos", "Arrastra un Excel. Te diremos cómo va, paso a paso.") }}
-<div class="card stack">
-  <div class="dropzone" id="dropzone">
-    <p>Suelta el archivo aquí o elige uno</p>
-    <input type="file" id="etl-files" multiple accept=".xlsx,.xls,.csv">
+{{ page_header(copy.NAV.cargar, purpose=copy.PAGE_PURPOSE.cargar, help_slug="cargar") }}
+<section class="card card-vigia border-0 shadow-sm">
+  <div class="card-body stack">
+    {{ upload_zone("etl-files", name="files", accept=".xlsx,.xls,.csv") }}
+    <div class="progress hidden" id="etl-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100">
+      <div class="progress-bar" id="etl-progress-bar"></div>
+    </div>
+    <p id="etl-msg" class="text-body-secondary mb-0"></p>
+    {{ button(copy.ACTIONS.upload, "primary", attrs={"id": "etl-upload", "type": "button", "data-stages": stages|tojson}) }}
+    <p class="mb-0"><a href="/datos/calidad">{{ copy.CARGAR_UI.result_link }}</a></p>
   </div>
-  <div class="progress hidden" id="etl-progress"><span></span></div>
-  <p id="etl-msg" class="help"></p>
-  <button class="btn btn-primary" type="button" id="etl-upload" data-stages='{{ stages | tojson }}'>Cargar</button>
-</div>
-<div class="card" style="margin-top: var(--space-5)">
-  <h2>Cargas recientes</h2>
-  <div class="table-wrap">
-  <table class="table">
-    <thead><tr><th>Estado</th><th>Leídas</th><th>Con problemas</th><th>Inicio</th></tr></thead>
-    <tbody>
-    {% for r in runs %}
-      <tr>
-        <td>{{ r.status }}</td>
-        <td class="num">{{ r.rows_ingested }}</td>
-        <td class="num">{{ r.rows_rejected }}</td>
-        <td class="help">{{ r.started_at }}</td>
-      </tr>
+</section>
+<section class="card card-vigia border-0 shadow-sm mt-4">
+  <div class="card-body">
+    <h2 class="h5">{{ copy.CARGAR_UI.recent }}</h2>
+    {% if runs %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle table-vigia">
+        <thead>
+          <tr>
+            <th scope="col">{{ copy.CARGAR_UI.col_status }}</th>
+            <th scope="col">{{ copy.CARGAR_UI.col_ok }}</th>
+            <th scope="col">{{ copy.CARGAR_UI.col_bad }}</th>
+            <th scope="col">{{ copy.CARGAR_UI.col_start }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in runs %}
+          <tr>
+            <td>{{ r.status }}</td>
+            <td class="col-reading">{{ r.rows_ingested }}</td>
+            <td class="col-reading">{{ r.rows_rejected }}</td>
+            <td>{{ r.started_at }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
     {% else %}
-      <tr><td colspan="4" class="muted">Aún no hay cargas</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
+      {{ empty_state("cargar", copy.EMPTY.cargar_title, copy.EMPTY.cargar_text, compact=true) }}
+    {% endif %}
   </div>
-</div>
+</section>
 {% endblock %}
 {% block scripts %}
 <script src="/static/js/pages/ingestion.js"></script>

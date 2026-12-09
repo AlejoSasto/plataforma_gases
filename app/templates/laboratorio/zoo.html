@@ -1,46 +1,50 @@
 {% extends "base.html" %}
-{% from "partials/_metric_gate.html" import gate_badge %}
-{% block page_title %}Laboratorio{% endblock %}
+{% from "components/macros.html" import page_header, button %}
+{% block page_title %}{{ copy.NAV.laboratorio }}{% endblock %}
 {% block content %}
-<div class="tech-banner">{{ copy.LAB_BADGE }}. {{ copy.TECHNICAL_NOTE }}</div>
-<header class="page-header">
-  <div>
-    <h1>Catálogo de modelos</h1>
-    <p class="page-subtitle">Métricas, umbrales thesis y estado de promoción.</p>
+<div class="tech-zone lab-banner">{{ copy.LAB_BADGE }}. {{ copy.TECHNICAL_NOTE }}</div>
+{% set actions %}
+{{ button(copy.LAB_UI.results, "neutral", href="/laboratorio/resultados") }}
+{{ button(copy.LAB_UI.compare, "neutral", href="/laboratorio/comparar") }}
+{{ button(copy.LAB_UI.train, "primary", href="/laboratorio/entrenar") }}
+{% endset %}
+{{ page_header(copy.LAB_UI.zoo_title, purpose=copy.LAB_UI.zoo_purpose, actions=actions) }}
+<section class="card card-vigia border-0 shadow-sm">
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle table-vigia mb-0" id="models-table">
+        <thead>
+          <tr>
+            <th scope="col">{{ copy.LAB_UI.col_name }}</th>
+            <th scope="col">{{ copy.LAB_UI.col_algo }}</th>
+            <th scope="col">{{ copy.LAB_UI.col_status }}</th>
+            <th scope="col">{{ copy.LAB_UI.col_family }}</th>
+            <th scope="col">{{ copy.LAB_UI.col_metrics }}</th>
+            <th scope="col"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in models %}
+          <tr data-family="{{ m.family or '' }}" data-status="{{ m.status }}">
+            <td><a href="/laboratorio/modelos/{{ m.id }}">{{ m.name }} v{{ m.version }}</a></td>
+            <td>{{ m.algorithm }}</td>
+            <td><span class="badge text-bg-light">{{ m.status }}</span></td>
+            <td>{{ m.family or "—" }}</td>
+            <td class="text-body-secondary">{{ m.metrics }}</td>
+            <td>
+              {% if can_promote and m.status != 'production' %}
+              {{ button(copy.LAB_UI.promote, "neutral", size="sm", attrs={"type": "button", "data-promote": m.id}) }}
+              {% endif %}
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" class="text-body-secondary">{{ copy.LAB_UI.empty }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
-  <div class="row-flex">
-    <a class="btn btn-light border" href="/laboratorio/resultados">Resultados</a>
-    <a class="btn btn-light border" href="/laboratorio/comparar">Comparar</a>
-    <a class="btn btn-primary" href="/laboratorio/entrenar">Entrenar</a>
-  </div>
-</header>
-<div class="card table-wrap">
-  <table class="table" id="models-table">
-    <thead>
-      <tr>
-        <th>Nombre</th><th>Algoritmo</th><th>Estado</th><th>Familia</th><th>Métricas</th><th></th>
-      </tr>
-    </thead>
-    <tbody>
-    {% for m in models %}
-      <tr data-family="{{ m.family or '' }}" data-status="{{ m.status }}">
-        <td><a href="/laboratorio/modelos/{{ m.id }}">{{ m.name }} v{{ m.version }}</a></td>
-        <td>{{ m.algorithm }}</td>
-        <td>{{ m.status }}</td>
-        <td>{{ m.family or "—" }}</td>
-        <td class="help">{{ m.metrics }}</td>
-        <td>
-          {% if can_promote and m.status != 'production' %}
-          <button class="btn btn-light border btn-sm" type="button" data-promote="{{ m.id }}">Promover</button>
-          {% endif %}
-        </td>
-      </tr>
-    {% else %}
-      <tr><td colspan="6" class="muted">Sin modelos registrados</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-</div>
+</section>
 {% endblock %}
 {% block scripts %}
 <script src="/static/js/pages/zoo.js"></script>

@@ -1,40 +1,56 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header %}
-{% block page_title %}Pantallas de sala{% endblock %}
+{% from "components/macros.html" import page_header, button %}
+{% block page_title %}{{ copy.NAV.pantallas }}{% endblock %}
 {% block content %}
-{{ page_header("Pantallas de sala", "Pantallas que muestran el estado sin una sesión personal.") }}
-<div class="card table-wrap">
-  <table class="table">
-    <thead><tr><th>Nombre</th><th>Última vez vista</th><th>Estado</th><th></th></tr></thead>
-    <tbody>
-      {% for d in devices %}
-      <tr>
-        <td>{{ d.name }}</td>
-        <td>{{ d.last_seen_label }}</td>
-        <td>{% if d.stale %}La pantalla de la sala no se actualiza desde hace 5 min{% elif d.revoked %}Revocada{% else %}Activa{% endif %}</td>
-        <td>
-          {% if not d.revoked %}
-          <button class="btn btn-light border btn-sm" type="button" data-rev="{{ d.id }}">Revocar</button>
-          {% endif %}
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</div>
-<div class="card stack" style="margin-top: var(--space-5)">
-  <h2>Nueva pantalla</h2>
-  <form id="kiosk-form" class="stack">
-    <label for="k-name">Nombre</label>
-    <input id="k-name" placeholder="Pantalla sala principal" required>
-    <label for="k-sites">Zonas que muestra</label>
-    <select id="k-sites" multiple size="6">
-      {% for s in sites %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
-    </select>
-    <button class="btn btn-primary" type="submit">Crear enlace</button>
-    <p class="help" id="k-msg"></p>
-  </form>
-</div>
+{% set actions %}{{ button(copy.ACTIONS.connect_screen, "primary", href="#kiosk-form") }}{% endset %}
+{{ page_header(copy.NAV.pantallas, purpose=copy.PAGE_PURPOSE.pantallas, actions=actions, help_slug="pantallas") }}
+<section class="card card-vigia border-0 shadow-sm">
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle table-vigia mb-0">
+        <thead>
+          <tr>
+            <th scope="col">{{ copy.ADMIN_UI.kiosk_name }}</th>
+            <th scope="col">{{ copy.ADMIN_UI.kiosk_last }}</th>
+            <th scope="col">{{ copy.ADMIN_UI.col_status }}</th>
+            <th scope="col">{{ copy.ADMIN_UI.col_actions }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for d in devices %}
+          <tr>
+            <td>{{ d.name }}</td>
+            <td>{{ d.last_seen_label }}</td>
+            <td>{% if d.stale %}{{ copy.ADMIN_UI.kiosk_stale }}{% elif d.revoked %}{{ copy.ADMIN_UI.kiosk_revoked }}{% else %}{{ copy.ADMIN_UI.kiosk_active }}{% endif %}</td>
+            <td>
+              {% if not d.revoked %}
+              {{ button(copy.ADMIN_UI.kiosk_revoke, "neutral", size="sm", attrs={"type": "button", "data-rev": d.id}) }}
+              {% endif %}
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="4" class="text-body-secondary">{{ copy.EMPTY.tabla }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+<section class="card card-vigia border-0 shadow-sm mt-4">
+  <div class="card-body stack">
+    <h2 class="h5">{{ copy.ADMIN_UI.kiosk_new }}</h2>
+    <form id="kiosk-form" class="stack">
+      <label class="form-label" for="k-name">{{ copy.ADMIN_UI.kiosk_name }}</label>
+      <input class="form-control" id="k-name" required>
+      <label class="form-label" for="k-sites">{{ copy.ADMIN_UI.kiosk_sites }}</label>
+      <select class="form-select" id="k-sites" multiple size="6">
+        {% for s in sites %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+      </select>
+      {{ button(copy.ADMIN_UI.kiosk_create, "primary", type="submit") }}
+      <p class="text-body-secondary mb-0" id="k-msg"></p>
+    </form>
+  </div>
+</section>
 {% endblock %}
 {% block scripts %}
 <script src="/static/js/pages/kiosk.js"></script>

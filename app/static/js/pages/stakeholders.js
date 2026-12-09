@@ -60,7 +60,7 @@
       document.getElementById("stake-id").value = tr.dataset.sid;
       const tds = tr.children;
       document.getElementById("name").value = tds[0].textContent.trim();
-      document.getElementById("type").value = tds[1].textContent.trim();
+      document.getElementById("type").value = tr.dataset.type || "interno";
       document.getElementById("email").value = tds[2].textContent.trim() === "—" ? "" : tds[2].textContent.trim();
       loadSubs(tr.dataset.sid, tds[0].textContent.trim());
     });

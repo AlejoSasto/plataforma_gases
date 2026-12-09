@@ -2,16 +2,23 @@
 {% from "components/macros.html" import page_header, button, error_box %}
 {% block page_title %}{{ copy.NAV.cuenta }}{% endblock %}
 {% block content %}
-{{ page_header(copy.NAV.cuenta, purpose=copy.PROFILE_UI.subtitle) }}
+{{ page_header(copy.NAV.cuenta, purpose=copy.PAGE_PURPOSE.cuenta, help_slug="cuenta") }}
 {% if current_user.must_change_password %}
 {{ error_box(copy.PROFILE_UI.must_change, inline=true) }}
 {% endif %}
 {% if totp_required %}
 {{ error_box(copy.PROFILE_UI.totp_required, inline=true) }}
 {% endif %}
-<div class="row g-4">
-  <div class="col-12 col-lg-6">
-    <section class="card card-vigia border-0 shadow-sm stack">
+
+<ul class="nav nav-pills flex-wrap gap-2 mb-4" role="tablist">
+  <li class="nav-item"><button class="nav-link active" type="button" data-bs-toggle="pill" data-bs-target="#tab-datos" role="tab">{{ copy.PROFILE_UI.tab_data }}</button></li>
+  <li class="nav-item"><button class="nav-link" type="button" data-bs-toggle="pill" data-bs-target="#tab-seguridad" role="tab">{{ copy.PROFILE_UI.tab_security }}</button></li>
+  <li class="nav-item"><button class="nav-link" type="button" data-bs-toggle="pill" data-bs-target="#tab-prefs" role="tab">{{ copy.PROFILE_UI.tab_prefs }}</button></li>
+</ul>
+
+<div class="tab-content">
+  <div class="tab-pane fade show active" id="tab-datos" role="tabpanel">
+    <section class="card card-vigia border-0 shadow-sm">
       <div class="card-body stack">
         <div><span class="text-body-secondary">{{ copy.PROFILE_UI.name }}</span><div>{{ current_user.full_name }}</div></div>
         <div><span class="text-body-secondary">{{ copy.PROFILE_UI.email }}</span><div>{{ current_user.email }}</div></div>
@@ -20,56 +27,83 @@
       </div>
     </section>
   </div>
-  <div class="col-12 col-lg-6">
+  <div class="tab-pane fade" id="tab-seguridad" role="tabpanel">
+    <div class="row g-4">
+      <div class="col-12 col-lg-6">
+        <section class="card card-vigia border-0 shadow-sm">
+          <div class="card-body stack">
+            <h2 class="h5">{{ copy.PROFILE_UI.password_title }}</h2>
+            {% if flash %}<p class="text-body-secondary">{{ flash }}</p>{% endif %}
+            {% if error %}<p class="error-box">{{ error }}</p>{% endif %}
+            <form method="post" action="/mi-cuenta/contrasena" class="stack">
+              <label class="form-label" for="current_password">{{ copy.PROFILE_UI.password_current }}</label>
+              <input class="form-control" type="password" name="current_password" id="current_password" required>
+              <label class="form-label" for="new_password">{{ copy.PROFILE_UI.password_new }}</label>
+              <input class="form-control" type="password" name="new_password" id="new_password" minlength="12" required>
+              <p class="form-text">{{ copy.PROFILE_UI.password_hint }}</p>
+              {{ button(copy.PROFILE_UI.password_save, "primary", attrs={"type": "submit"}) }}
+            </form>
+          </div>
+        </section>
+      </div>
+      <div class="col-12 col-lg-6">
+        <section class="card card-vigia border-0 shadow-sm">
+          <div class="card-body stack">
+            <h2 class="h5">{{ copy.PROFILE_UI.totp_title }}</h2>
+            {% if totp_on %}
+            <p>{{ copy.PROFILE_UI.totp_on }}</p>
+            {% else %}
+            <p class="text-body-secondary">{{ copy.PROFILE_UI.totp_off }}</p>
+            {{ button(copy.PROFILE_UI.totp_activate, "secondary", attrs={"id": "totp-start", "type": "button"}) }}
+            <div id="totp-box" class="stack hidden">
+              <p class="text-body-secondary" id="totp-uri"></p>
+              <label class="form-label" for="totp-code">{{ copy.PROFILE_UI.totp_code }}</label>
+              <input class="form-control" id="totp-code" maxlength="6" inputmode="numeric">
+              {{ button(copy.PROFILE_UI.totp_confirm, "primary", attrs={"id": "totp-ok", "type": "button"}) }}
+              <p class="text-body-secondary" id="totp-msg"></p>
+            </div>
+            {% endif %}
+            <div id="backup-box" class="hidden">
+              <p>{{ copy.PROFILE_UI.backup_title }}</p>
+              <pre id="backup-codes"></pre>
+            </div>
+          </div>
+        </section>
+        <section class="card card-vigia border-0 shadow-sm mt-4">
+          <div class="card-body stack">
+            <h2 class="h5">{{ copy.PROFILE_UI.sessions_title }}</h2>
+            <div id="sessions-error" class="hidden" role="alert"></div>
+            <ul id="sessions" class="timeline"></ul>
+            {{ button(copy.PROFILE_UI.sessions_close_all, "neutral", attrs={"id": "close-all", "type": "button"}) }}
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+  <div class="tab-pane fade" id="tab-prefs" role="tabpanel">
     <section class="card card-vigia border-0 shadow-sm">
       <div class="card-body stack">
-        <h2 class="h5">{{ copy.PROFILE_UI.password_title }}</h2>
-        {% if flash %}<p class="help">{{ flash }}</p>{% endif %}
-        {% if error %}<p class="error-box">{{ error }}</p>{% endif %}
-        <form method="post" action="/mi-cuenta/contrasena" class="stack">
-          <label class="form-label" for="current_password">{{ copy.PROFILE_UI.password_current }}</label>
-          <input class="form-control" type="password" name="current_password" id="current_password" required>
-          <label class="form-label" for="new_password">{{ copy.PROFILE_UI.password_new }}</label>
-          <input class="form-control" type="password" name="new_password" id="new_password" minlength="12" required>
-          <p class="help">{{ copy.PROFILE_UI.password_hint }}</p>
-          {{ button(copy.PROFILE_UI.password_save, "primary", attrs={"type": "submit"}) }}
-        </form>
-      </div>
-    </section>
-  </div>
-</div>
-<div class="row g-4 mt-1">
-  <div class="col-12 col-lg-6">
-    <section class="card card-vigia border-0 shadow-sm stack">
-      <div class="card-body stack">
-        <h2 class="h5">{{ copy.PROFILE_UI.totp_title }}</h2>
-        {% if totp_on %}
-        <p>{{ copy.PROFILE_UI.totp_on }}</p>
-        {% else %}
-        <p class="help">{{ copy.PROFILE_UI.totp_off }}</p>
-        {{ button(copy.PROFILE_UI.totp_activate, "outline-primary", attrs={"id": "totp-start", "type": "button"}) }}
-        <div id="totp-box" class="stack hidden">
-          <p class="help" id="totp-uri"></p>
-          <label class="form-label" for="totp-code">{{ copy.PROFILE_UI.totp_code }}</label>
-          <input class="form-control" id="totp-code" maxlength="6" inputmode="numeric">
-          {{ button(copy.PROFILE_UI.totp_confirm, "primary", attrs={"id": "totp-ok", "type": "button"}) }}
-          <p class="help" id="totp-msg"></p>
+        <fieldset>
+          <legend class="form-label">{{ copy.PROFILE_UI.theme_label }}</legend>
+          <div class="btn-group" role="group">
+            <input type="radio" class="btn-check" name="theme" id="theme-light" value="light" autocomplete="off">
+            <label class="btn btn-outline-primary" for="theme-light">{{ copy.PROFILE_UI.theme_light }}</label>
+            <input type="radio" class="btn-check" name="theme" id="theme-dark" value="dark" autocomplete="off">
+            <label class="btn btn-outline-primary" for="theme-dark">{{ copy.PROFILE_UI.theme_dark }}</label>
+            <input type="radio" class="btn-check" name="theme" id="theme-auto" value="auto" autocomplete="off">
+            <label class="btn btn-outline-primary" for="theme-auto">{{ copy.PROFILE_UI.theme_auto }}</label>
+          </div>
+        </fieldset>
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" role="switch" id="pref-motion">
+          <label class="form-check-label" for="pref-motion">{{ copy.MOTION.reduce_label }}</label>
+          <div class="form-text">{{ copy.MOTION.reduce_help }}</div>
         </div>
-        {% endif %}
-        <div id="backup-box" class="hidden">
-          <p>{{ copy.PROFILE_UI.backup_title }}</p>
-          <pre id="backup-codes"></pre>
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" role="switch" id="pref-sound">
+          <label class="form-check-label" for="pref-sound">{{ copy.SOUND_ON }}</label>
         </div>
-      </div>
-    </section>
-  </div>
-  <div class="col-12 col-lg-6">
-    <section class="card card-vigia border-0 shadow-sm stack">
-      <div class="card-body stack">
-        <h2 class="h5">{{ copy.PROFILE_UI.sessions_title }}</h2>
-        <div id="sessions-error" class="hidden" role="alert"></div>
-        <ul id="sessions" class="timeline"></ul>
-        {{ button(copy.PROFILE_UI.sessions_close_all, "neutral", attrs={"id": "close-all", "type": "button"}) }}
+        <p class="text-body-secondary mb-0" id="prefs-msg" hidden>{{ copy.PROFILE_UI.prefs_saved }}</p>
       </div>
     </section>
   </div>

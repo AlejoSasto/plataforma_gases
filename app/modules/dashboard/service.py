@@ -397,12 +397,17 @@ def executive_kpis(db: Session, *, days: int = 30, user_id: Optional[int] = None
         day_counts[key] = day_counts.get(key, 0) + 1
     trend = [{"date": k, "count": day_counts[k]} for k in sorted(day_counts.keys())]
 
+    ranking = [
+        {"name": name, "count": count}
+        for name, count in sorted(site_counts.items(), key=lambda x: (-x[1], x[0]))[:10]
+    ]
     return {
         "days": days,
         "by_level": by_level,
         "total": len(alerts),
         "avg_resolution_hours": avg_hours,
         "top_site": {"name": top_site[0], "count": top_site[1]} if top_site else None,
+        "ranking": ranking,
         "trend": trend,
     }
 

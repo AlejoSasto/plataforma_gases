@@ -1,62 +1,87 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header, data_table %}
-{% block page_title %}Contactos{% endblock %}
+{% from "components/macros.html" import page_header, button %}
+{% block page_title %}{{ copy.NAV.contactos }}{% endblock %}
 {% block content %}
-{{ page_header("Contactos de aviso", "Quién recibe qué aviso y por qué canal.") }}
-<div class="layout-2">
-  <div class="card">
-    <div class="table-wrap">
-    <table class="table">
-      <thead><tr><th>Nombre</th><th>Tipo</th><th>Correo</th><th>Canales</th></tr></thead>
-      <tbody>
-      {% for s in stakeholders %}
-        <tr data-sid="{{ s.id }}" style="cursor:pointer">
-          <td>{{ s.name }}</td>
-          <td>{{ s.type }}</td>
-          <td>{{ s.email or "—" }}</td>
-          <td class="help">{{ (s.notify_channels or [])|join(", ") }}</td>
-        </tr>
-      {% else %}
-        <tr><td colspan="4" class="muted">No hay contactos todavía</td></tr>
-      {% endfor %}
-      </tbody>
-    </table>
-    </div>
-    <div id="subs-box" class="hidden" style="margin-top: var(--space-4)">
-      <h2>Avisos de <span id="subs-name"></span></h2>
-      <ul id="subs-list"></ul>
-      <div class="row-flex">
-        <select id="sub-site">
-          <option value="">Todas las zonas</option>
-          {% for s in sites %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
-        </select>
-        <select id="sub-level">
-          <option value="PRECAUCION">Vigilar</option>
-          <option value="ALERTA">Actuar ya</option>
-          <option value="CRITICO">Evacuar</option>
-        </select>
-        <button class="btn btn-outline-primary" type="button" id="add-sub">Añadir</button>
+{% set actions %}{{ button(copy.ACTIONS.add_contact, "primary", href="#stake-form") }}{% endset %}
+{{ page_header(copy.NAV.contactos, purpose=copy.PAGE_PURPOSE.contactos, actions=actions, help_slug="contactos") }}
+<div class="row g-4">
+  <div class="col-12 col-lg-7">
+    <section class="card card-vigia border-0 shadow-sm">
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-hover align-middle table-vigia mb-0">
+            <thead>
+              <tr>
+                <th scope="col">{{ copy.ADMIN_UI.contact_name }}</th>
+                <th scope="col">{{ copy.ADMIN_UI.contact_type }}</th>
+                <th scope="col">{{ copy.ADMIN_UI.contact_email }}</th>
+                <th scope="col">{{ copy.ADMIN_UI.contact_channels }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for s in stakeholders %}
+              <tr data-sid="{{ s.id }}" data-type="{{ s.type }}" class="stake-row">
+                <td>{{ s.name }}</td>
+                <td>{{ copy.ADMIN_UI.contact_type_in if s.type == 'interno' else copy.ADMIN_UI.contact_type_out }}</td>
+                <td>{{ s.email or "—" }}</td>
+                <td class="text-body-secondary">{{ (s.notify_channels or [])|join(", ") }}</td>
+              </tr>
+              {% else %}
+              <tr><td colspan="4" class="text-body-secondary">{{ copy.ADMIN_UI.contact_empty }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div id="subs-box" class="hidden p-3 border-top">
+          <h2 class="h6"><span id="subs-name-prefix">{{ copy.ADMIN_UI.contact_subs.format(nombre="") }}</span><span id="subs-name"></span></h2>
+          <ul id="subs-list"></ul>
+          <div class="row g-2 align-items-end">
+            <div class="col-md-5">
+              <select class="form-select" id="sub-site">
+                <option value="">{{ copy.ACTIONS.all_zones }}</option>
+                {% for s in sites %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <select class="form-select" id="sub-level">
+                <option value="PRECAUCION">{{ "vigilar"|status_word }}</option>
+                <option value="ALERTA">{{ "actuar"|status_word }}</option>
+                <option value="CRITICO">{{ "evacuar"|status_word }}</option>
+              </select>
+            </div>
+            <div class="col-md-3">
+              {{ button(copy.ADMIN_UI.contact_add_sub, "secondary", attrs={"id": "add-sub", "type": "button"}) }}
+            </div>
+          </div>
+        </div>
       </div>
-    </div>
+    </section>
   </div>
-  <div class="card">
-    <h2>Alta / edición</h2>
-    <form id="stake-form" class="stack">
-      <input type="hidden" id="stake-id">
-      <label for="name">Nombre</label>
-      <input id="name" required>
-      <label for="type">Tipo</label>
-      <select id="type"><option value="interno">interno</option><option value="externo">externo</option></select>
-      <label for="organization">Organización</label>
-      <input id="organization">
-      <label for="email">Correo</label>
-      <input type="email" id="email">
-      <label for="phone">Teléfono</label>
-      <input id="phone">
-      <label for="channels">Canales</label>
-      <input id="channels" value="email">
-      <button class="btn btn-primary" type="submit">Guardar</button>
-    </form>
+  <div class="col-12 col-lg-5">
+    <section class="card card-vigia border-0 shadow-sm">
+      <div class="card-body stack">
+        <h2 class="h5">{{ copy.ADMIN_UI.contact_form }}</h2>
+        <form id="stake-form" class="stack">
+          <input type="hidden" id="stake-id">
+          <label class="form-label" for="name">{{ copy.ADMIN_UI.contact_name }}</label>
+          <input class="form-control" id="name" required>
+          <label class="form-label" for="type">{{ copy.ADMIN_UI.contact_type }}</label>
+          <select class="form-select" id="type">
+            <option value="interno">{{ copy.ADMIN_UI.contact_type_in }}</option>
+            <option value="externo">{{ copy.ADMIN_UI.contact_type_out }}</option>
+          </select>
+          <label class="form-label" for="organization">{{ copy.ADMIN_UI.contact_org }}</label>
+          <input class="form-control" id="organization">
+          <label class="form-label" for="email">{{ copy.ADMIN_UI.contact_email }}</label>
+          <input class="form-control" type="email" id="email">
+          <label class="form-label" for="phone">{{ copy.ADMIN_UI.contact_phone }}</label>
+          <input class="form-control" id="phone">
+          <label class="form-label" for="channels">{{ copy.ADMIN_UI.contact_channels }}</label>
+          <input class="form-control" id="channels" value="email">
+          {{ button(copy.ADMIN_UI.contact_save, "primary", type="submit") }}
+        </form>
+      </div>
+    </section>
   </div>
 </div>
 {% endblock %}

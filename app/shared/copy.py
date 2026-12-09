@@ -327,9 +327,26 @@ ACTIONS = {
     "today": "Hoy",
     "days_7": "7 días",
     "days_30": "30 días",
+    "days_90": "90 días",
     "previous": "Anteriores",
     "next": "Siguientes",
     "back": "Volver",
+    "apply": "Ver",
+    "clear_filters": "Quitar filtros",
+    "filter": "Filtrar",
+    "upload": "Cargar",
+    "invite": "Invitar persona",
+    "add_contact": "Agregar contacto",
+    "connect_screen": "Conectar pantalla",
+    "download_report": "Descargar informe para gerencia",
+    "all": "Todos",
+    "all_zones": "Todas las zonas",
+    "hours_24": "24 h",
+    "period": "Periodo",
+    "level": "Nivel",
+    "zone": "Zona",
+    "origin": "Origen",
+    "search": "Buscar",
 }
 PAGE_OF = "Página {n} de {total}"
 
@@ -405,6 +422,9 @@ REPORTS_UI = {
 
 PROFILE_UI = {
     "subtitle": "Datos, contraseña, verificación en dos pasos y sesiones.",
+    "tab_data": "Datos",
+    "tab_security": "Seguridad",
+    "tab_prefs": "Preferencias",
     "name": "Nombre",
     "email": "Correo",
     "roles": "Roles",
@@ -430,6 +450,11 @@ PROFILE_UI = {
     "sessions_close_one": "Cerrar esta sesión",
     "sessions_close_all": "Cerrar todas",
     "sessions_empty": "No hay otras sesiones activas.",
+    "theme_label": "Tema",
+    "theme_light": "Claro",
+    "theme_dark": "Noche",
+    "theme_auto": "Automático",
+    "prefs_saved": "Preferencias guardadas en este equipo.",
 }
 
 RECOVER = {
@@ -475,6 +500,31 @@ LAB_TABS = {
     "ficha": "Ficha del modelo",
 }
 
+LAB_UI = {
+    "zoo_title": "Catálogo de modelos",
+    "zoo_purpose": "Métricas, umbrales thesis y estado de promoción.",
+    "col_name": "Nombre",
+    "col_algo": "Algoritmo",
+    "col_status": "Estado",
+    "col_family": "Familia",
+    "col_metrics": "Métricas",
+    "promote": "Promover",
+    "empty": "Sin modelos registrados",
+    "compare": "Comparar",
+    "train": "Entrenar",
+    "results": "Resultados",
+}
+
+INGENIERO_UI = {
+    "title": "Datos y laboratorio",
+    "purpose": "Cargas recientes y catálogo del laboratorio.",
+    "loads": "Cargas",
+    "models": "Modelos",
+    "empty_loads": "Sin cargas",
+    "empty_models": "Sin modelos",
+    "readings": "lecturas",
+}
+
 HOY_GAS_COLS = ("Gas", "Ahora", "En 12 min", "Estado")
 
 HELP = {
@@ -482,7 +532,180 @@ HELP = {
     "search_button": "Buscar",
     "no_pages": "Todavía no hay páginas para tu rol.",
     "guides": "Guías",
+    "faq_title": "Preguntas frecuentes",
+    "faq_q1": "¿Qué significan Normal, Vigilar, Actuar ya y Evacuar?",
+    "faq_a1": "Son los niveles de la situación del gas. Cada uno tiene un color, un ícono y una acción sugerida. Abre la guía «Qué significa cada nivel» para el detalle.",
+    "faq_q2": "¿Qué hago cuando aparece un aviso?",
+    "faq_a2": "Lee «Qué hacer», marca «Ya lo vi» cuando lo revises y cierra el aviso cuando la zona ya esté medida y segura según el protocolo.",
+    "faq_q3": "¿Vigía decide si es seguro entrar?",
+    "faq_a3": "No. Vigía apoya la lectura; la decisión es del supervisor de turno con la medición en sitio.",
+    "levels_guide": "Qué significa cada nivel",
+    "levels_slug": "niveles",
 }
+
+AVISOS_UI = {
+    "open": "Abiertos",
+    "seen": "Vistos",
+    "closed": "Cerrados",
+    "historic": "Históricos: no son del turno de hoy",
+    "origin_live": "En vivo",
+    "origin_historic": "Histórico",
+    "tab_aria": "Estado de avisos",
+}
+
+ZONAS_UI = {
+    "attention_only": "Solo las que necesitan atención",
+    "sensors_count": "{n} detectores",
+    "tab_gases": "Gases",
+    "tab_detectors": "Detectores",
+    "tab_alerts": "Avisos de la zona",
+    "empty_zone": "Esta zona aún no tiene sensores",
+    "empty_zone_text": "Cuando haya lecturas, el estado aparecerá aquí.",
+    "detector_code": "Código",
+    "gas": "Gas",
+    "reading": "Lectura",
+    "updated": "Última lectura",
+}
+
+SENSOR_UI = {
+    "title": "{gas} en {zona}",
+    "code": "Código del detector: {code}",
+    "now_next": "Ahora y lo que viene",
+    "readings": "Últimas lecturas",
+    "col_time": "Hora",
+    "col_value": "Valor",
+    "data_until": "Datos hasta el {fecha}",
+}
+
+HISTORIAL_UI = {
+    "pick_title": "Elige una zona para ver cómo se comportaron sus gases.",
+    "pick_text": "Selecciona zona y periodo. Los avisos del periodo aparecen marcados en la serie.",
+}
+
+SALA_UI = {
+    "title": "Sala de control",
+    "sound_off": "Sonido para Evacuar (opcional)",
+    "sound_on": "Sonido activo",
+    "hint": "Pantalla de sala. El corte de la mina se actualiza solo.",
+}
+
+RESUMEN_UI = {
+    "kpi_alerts": "Avisos del periodo",
+    "kpi_evacuar": "Evacuar",
+    "kpi_evacuar_help": "Zonas que llegaron al nivel más alto",
+    "kpi_close": "Horas hasta cerrar",
+    "kpi_close_help": "Tiempo medio de respuesta del personal",
+    "kpi_top": "Zona con más avisos",
+    "kpi_days": "Últimos {n} días",
+    "ranking": "Zonas con más avisos",
+    "trend": "Avisos por día",
+    "no_data": "Sin datos",
+}
+
+CONFIABILIDAD_UI = {
+    "pictogram_label": "De cada 10 situaciones peligrosas",
+    "timely": "Avisó a tiempo",
+    "lead": "Anticipación",
+    "missed": "No avisadas",
+    "missed_help": "Situaciones peligrosas que no se avisaron. Las mostramos para no ocultar fallos.",
+    "sample": "Calculado con {n} situaciones reales.",
+    "unit_min": "{n} min",
+}
+
+CARGAR_UI = {
+    "recent": "Cargas recientes",
+    "col_status": "Estado",
+    "col_ok": "Leídas",
+    "col_bad": "Con problemas",
+    "col_start": "Inicio",
+    "result_link": "Ver calidad de los datos",
+}
+
+CALIDAD_UI = {
+    "horizon": "Horizonte que podemos mirar",
+    "coverage": "Lecturas del último día",
+    "issues": "Problemas detectados",
+    "col_sensor": "Sensor",
+    "col_readings": "Lecturas",
+    "col_code": "Qué pasó",
+    "col_sev": "Gravedad",
+    "col_when": "Cuándo",
+    "ok_sensors": "Sensores al día",
+    "gap_sensors": "Sensores con huecos",
+    "rejected": "Lecturas con problema",
+}
+
+LIMITS_UI = {
+    "source": "Valores de referencia del Decreto 1886 de 2015",
+    "col_gas": "Gas",
+    "col_level": "Nivel",
+    "col_value": "Valor",
+    "col_metric": "Cómo se mide",
+    "col_article": "Artículo",
+    "col_state": "Estado",
+    "undefined_title": "No definido por la norma",
+    "undefined_text": "La empresa puede definirlo. Queda registrado como decisión de la empresa, no como norma.",
+}
+
+ADMIN_UI = {
+    "roles_title": "Roles y permisos",
+    "roles_purpose": "Qué puede hacer cada rol, en frases.",
+    "roles_tech": "Matriz técnica de permisos",
+    "col_person": "Nombre",
+    "col_email": "Correo",
+    "col_role": "Rol",
+    "col_zones": "Zonas",
+    "col_login": "Último ingreso",
+    "col_status": "Estado",
+    "col_actions": "Acciones",
+    "invite_title": "Invitar",
+    "invite_help": "La persona recibe un enlace para crear su contraseña. No se inventan claves a mano.",
+    "invite_name": "Nombre",
+    "invite_email": "Correo",
+    "invite_roles": "Rol",
+    "invite_sites": "Zonas",
+    "invite_send": "Enviar invitación",
+    "edit_role_zones": "Cambiar rol o zonas",
+    "edit_help": "Elige a la persona en la tabla. Los cambios quedan en el registro de actividad.",
+    "save_role": "Guardar rol",
+    "save_zones": "Guardar zonas",
+    "btn_role": "Rol",
+    "btn_zones": "Zonas",
+    "btn_unlock": "Desbloquear",
+    "btn_force": "Pedir contraseña",
+    "btn_off": "Desactivar",
+    "contact_form": "Alta o edición",
+    "contact_name": "Nombre",
+    "contact_type": "Tipo",
+    "contact_org": "Organización",
+    "contact_email": "Correo",
+    "contact_phone": "Teléfono",
+    "contact_channels": "Canales",
+    "contact_save": "Guardar",
+    "contact_subs": "Avisos de {nombre}",
+    "contact_add_sub": "Añadir",
+    "contact_type_in": "Interno",
+    "contact_type_out": "Externo",
+    "contact_empty": "No hay contactos todavía",
+    "kiosk_new": "Nueva pantalla",
+    "kiosk_name": "Nombre",
+    "kiosk_sites": "Zonas que muestra",
+    "kiosk_create": "Crear enlace",
+    "kiosk_active": "Activa",
+    "kiosk_revoked": "Revocada",
+    "kiosk_stale": "La pantalla de la sala no se actualiza desde hace 5 min",
+    "kiosk_revoke": "Revocar",
+    "kiosk_last": "Última vez vista",
+    "bitacora_search": "Buscar acción",
+    "bitacora_empty": "No hay movimientos con estos filtros",
+    "perm_can": "Puede {accion}",
+    "yes": "sí",
+    "no_mark": "·",
+    "more_actions": "Más acciones",
+}
+
+ORIGIN_LIVE = "en_vivo"
+ORIGIN_HISTORIC = "historico"
 
 MINE3D = {
     "list_label": "Zonas de la mina por nivel",
@@ -934,6 +1157,21 @@ def operative_strings() -> list[str]:
         *FRESHNESS.values(),
         *ALERT_DETAIL.values(),
         *FIRST_STEPS.values(),
+        *AVISOS_UI.values(),
+        *ZONAS_UI.values(),
+        *SENSOR_UI.values(),
+        *HISTORIAL_UI.values(),
+        *SALA_UI.values(),
+        *RESUMEN_UI.values(),
+        *CONFIABILIDAD_UI.values(),
+        *CARGAR_UI.values(),
+        *CALIDAD_UI.values(),
+        *LIMITS_UI.values(),
+        *ADMIN_UI.values(),
+        *PROFILE_UI.values(),
+        *TURNO.values(),
+        NIGHT,
+        SOUND_ON,
         GLANCE,
         banner_summary(0),
         banner_summary(2),

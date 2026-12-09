@@ -1,17 +1,34 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header, metric_big, empty_state %}
-{% block page_title %}Confiabilidad{% endblock %}
+{% from "components/macros.html" import page_header, metric_big, empty_state, icon %}
+{% block page_title %}{{ copy.NAV.confiabilidad }}{% endblock %}
 {% block content %}
-{{ page_header("¿Qué tan confiable es el sistema?", "Cifras honestas, en lenguaje de operación.") }}
+{{ page_header(copy.NAV.confiabilidad, purpose=copy.PAGE_PURPOSE.confiabilidad, help_slug="confiabilidad") }}
 {% if not snap.has_data %}
-  {{ empty_state("shield-check", "Aún no hay situaciones evaluadas", snap.recall_phrase) }}
+  {{ empty_state("shield-check", copy.EMPTY.confiabilidad_title, snap.recall_phrase) }}
 {% else %}
-<div class="metric-grid">
-  {{ metric_big(snap.timely, "Avisó a tiempo", snap.recall_phrase) }}
-  {{ metric_big((snap.lead_avg or "—") ~ " min", "Anticipación", snap.lead_phrase) }}
-  {{ metric_big(snap.missed, "No avisadas", "Situaciones peligrosas que no se avisaron. Las mostramos para no ocultar fallos.") }}
+<section class="card card-vigia border-0 shadow-sm mb-4" aria-label="{{ copy.CONFIABILIDAD_UI.pictogram_label }}">
+  <div class="card-body">
+    <p class="mb-3">{{ snap.recall_phrase }}</p>
+    <div class="pictogram-10" role="img" aria-label="{{ snap.recall_phrase }}">
+      {% for i in range(10) %}
+      <span class="pictogram-10__cell{% if i < snap.pictogram_ok %} is-ok{% endif %}">{{ icon("check2" if i < snap.pictogram_ok else "x", 16) }}</span>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+<div class="row g-4">
+  <div class="col-12 col-md-4">
+    {{ metric_big(snap.timely, copy.CONFIABILIDAD_UI.timely, snap.recall_phrase) }}
+  </div>
+  <div class="col-12 col-md-4">
+    {{ metric_big(copy.CONFIABILIDAD_UI.unit_min.format(n=snap.lead_avg) if snap.lead_avg is not none else "—", copy.CONFIABILIDAD_UI.lead, snap.lead_phrase) }}
+  </div>
+  <div class="col-12 col-md-4">
+    {{ metric_big(snap.missed, copy.CONFIABILIDAD_UI.missed, copy.CONFIABILIDAD_UI.missed_help) }}
+  </div>
 </div>
-<p class="help" style="margin-top: var(--space-5)">{{ g0.note }}</p>
-<p class="help">Calculado con {{ snap.total }} situaciones reales.</p>
+<p class="text-body-secondary mt-4 mb-0">{{ g0.note }}</p>
+<p class="text-body-secondary">{{ copy.CONFIABILIDAD_UI.sample.format(n=snap.total) }}</p>
+<p class="support-note text-body-secondary mt-3 mb-0">{{ copy.SUPPORT_NOTE }}</p>
 {% endif %}
 {% endblock %}

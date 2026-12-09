@@ -1,36 +1,52 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header, status_badge, empty_state %}
-{% block page_title %}Límites de seguridad{% endblock %}
+{% from "components/macros.html" import page_header, status_badge %}
+{% block page_title %}{{ copy.NAV.ajustes }}{% endblock %}
 {% block content %}
-{{ page_header("Límites de seguridad", "Solo lo que dice el Decreto 1886, con su artículo. Lo demás queda sin definir.") }}
-<div class="card table-wrap">
-  <table class="table">
-    <thead><tr><th>Gas</th><th>Nivel</th><th>Valor</th><th>Cómo se mide</th><th>Artículo</th><th>Estado</th></tr></thead>
-    <tbody>
-    {% for row in limits %}
-      <tr>
-        <td>{{ row.gas }}</td>
-        <td>{{ status_badge(row.status_key) }}</td>
-        <td class="num">{{ row.value }}</td>
-        <td>{{ row.metric_plain }}</td>
-        <td class="help">{{ row.source }}</td>
-        <td>{{ row.verified_label }}</td>
-      </tr>
-    {% else %}
-      <tr><td colspan="6" class="muted">Aún no hay límites cargados</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-</div>
+{{ page_header(copy.NAV.ajustes, purpose=copy.PAGE_PURPOSE.ajustes, help_slug="limites") }}
+<p class="text-body-secondary">{{ copy.LIMITS_UI.source }}</p>
+<section class="card card-vigia border-0 shadow-sm">
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle table-vigia mb-0">
+        <thead>
+          <tr>
+            <th scope="col">{{ copy.LIMITS_UI.col_gas }}</th>
+            <th scope="col">{{ copy.LIMITS_UI.col_level }}</th>
+            <th scope="col">{{ copy.LIMITS_UI.col_value }}</th>
+            <th scope="col">{{ copy.LIMITS_UI.col_metric }}</th>
+            <th scope="col">{{ copy.LIMITS_UI.col_article }}</th>
+            <th scope="col">{{ copy.LIMITS_UI.col_state }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in limits %}
+          <tr>
+            <td>{{ row.gas }}</td>
+            <td>{{ status_badge(row.status_key) }}</td>
+            <td class="col-reading">{{ row.value }}</td>
+            <td>{{ row.metric_plain }}</td>
+            <td class="text-body-secondary">{{ row.source }}</td>
+            <td>{{ row.verified_label }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" class="text-body-secondary">{{ copy.EMPTY.tabla }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
 {% if undefined %}
-<div class="card" style="margin-top: var(--space-5)">
-  <h2>No definido por la norma</h2>
-  <p class="help">La empresa puede definirlo. Queda registrado como decisión de la empresa, no como norma.</p>
-  <ul>
-  {% for row in undefined %}
-    <li>{{ row.gas }} · {{ row.level }} · {{ row.note }}</li>
-  {% endfor %}
-  </ul>
-</div>
+<section class="card card-vigia border-0 shadow-sm mt-4">
+  <div class="card-body">
+    <h2 class="h5">{{ copy.LIMITS_UI.undefined_title }}</h2>
+    <p class="text-body-secondary">{{ copy.LIMITS_UI.undefined_text }}</p>
+    <ul class="mb-0">
+      {% for row in undefined %}
+      <li>{{ row.gas }} · {{ row.level }} · {{ row.note }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
 {% endif %}
 {% endblock %}

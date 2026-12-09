@@ -1,32 +1,35 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header, chart, filter_bar %}
-{% block page_title %}Historial{% endblock %}
+{% from "components/macros.html" import page_header, chart, filter_bar, empty_state, button %}
+{% block page_title %}{{ copy.NAV.historial }}{% endblock %}
 {% block content %}
-{{ page_header("Historial", "Lecturas de las últimas horas y periodos con aviso.") }}
+{{ page_header(copy.NAV.historial, purpose=copy.PAGE_PURPOSE.historial, help_slug="historial") }}
 {% call filter_bar() %}
-<form method="get" class="row-flex">
-  <div>
-    <label for="site_id">Zona</label>
-    <select name="site_id" id="site_id">
-      <option value="">Todas</option>
+<form method="get" class="row g-3 align-items-end">
+  <div class="col-12 col-md-4">
+    <label class="form-label" for="site_id">{{ copy.ACTIONS.zone }}</label>
+    <select class="form-select" name="site_id" id="site_id">
+      <option value="">{{ copy.ACTIONS.all_zones }}</option>
       {% for s in sites %}
       <option value="{{ s.id }}" {% if site_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
       {% endfor %}
     </select>
   </div>
-  <div>
-    <label for="hours">Ventana</label>
-    <select name="hours" id="hours">
-      <option value="24" {% if hours == 24 %}selected{% endif %}>24 horas</option>
-      <option value="168" {% if hours == 168 %}selected{% endif %}>7 días</option>
+  <div class="col-12 col-md-4">
+    <label class="form-label" for="hours">{{ copy.ACTIONS.period }}</label>
+    <select class="form-select" name="hours" id="hours">
+      <option value="24" {% if hours == 24 %}selected{% endif %}>{{ copy.ACTIONS.hours_24 }}</option>
+      <option value="168" {% if hours == 168 %}selected{% endif %}>{{ copy.ACTIONS.days_7 }}</option>
+      <option value="720" {% if hours == 720 %}selected{% endif %}>{{ copy.ACTIONS.days_30 }}</option>
     </select>
   </div>
-  <button class="btn btn-light border" type="submit">Ver</button>
+  <div class="col-auto">{{ button(copy.ACTIONS.apply, "neutral", type="submit") }}</div>
 </form>
 {% endcall %}
 {% if chart_payload %}
   {{ chart("history", data_json=chart_payload) }}
+{% elif site_id %}
+  {{ empty_state("clock-history", copy.EMPTY.historial_title, copy.EMPTY.historial_text, "/datos/cargar", copy.EMPTY.historial_action) }}
 {% else %}
-  <p class="muted">Elige una zona para ver su historial.</p>
+  {{ empty_state("geo-alt", copy.HISTORIAL_UI.pick_title, copy.HISTORIAL_UI.pick_text) }}
 {% endif %}
 {% endblock %}

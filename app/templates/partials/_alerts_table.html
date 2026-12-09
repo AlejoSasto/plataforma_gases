@@ -1,8 +1,0 @@
-{% from "components/macros.html" import alert_card, empty_state %}
-{% if alerts %}
-<div class="stack">
-  {% for a in alerts %}{{ alert_card(a) }}{% endfor %}
-</div>
-{% else %}
-{{ empty_state("bell-off", "No hay avisos abiertos", empty_message or "") }}
-{% endif %}

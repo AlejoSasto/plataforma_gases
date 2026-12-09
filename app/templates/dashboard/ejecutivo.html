@@ -1,15 +1,59 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header, metric_big %}
-{% block page_title %}Resumen para gerencia{% endblock %}
+{% from "components/macros.html" import page_header, metric_big, button %}
+{% block page_title %}{{ copy.NAV.resumen }}{% endblock %}
 {% block content %}
-{{ page_header("Resumen para gerencia", "Esta semana frente a la anterior.") }}
-<div class="metric-grid">
-  {{ metric_big(kpis.total, "Avisos del periodo", "Últimos " ~ days ~ " días") }}
-  {{ metric_big(kpis.by_level.get('CRITICO', kpis.by_level.get('evacuar', 0)), "Evacuar", "Zonas que llegaron al nivel más alto") }}
-  {{ metric_big(kpis.avg_resolution_hours if kpis.avg_resolution_hours is not none else "—", "Horas hasta cerrar", "Tiempo medio de respuesta del personal") }}
-  {{ metric_big(kpis.top_site.name if kpis.top_site else "—", "Zona con más avisos", (kpis.top_site.count|string ~ " avisos") if kpis.top_site else "Sin datos") }}
+{% set actions %}
+{% if can_reports %}{{ button(copy.ACTIONS.download_report, "primary", href="/informes") }}{% endif %}
+{% endset %}
+{{ page_header(copy.NAV.resumen, purpose=copy.PAGE_PURPOSE.resumen, actions=actions, help_slug="informes") }}
+
+<div class="btn-group mb-4" role="group" aria-label="{{ copy.ACTIONS.period }}">
+  <a class="btn btn-outline-primary{% if days == 7 %} active{% endif %}" href="/resumen?days=7">{{ copy.ACTIONS.days_7 }}</a>
+  <a class="btn btn-outline-primary{% if days == 30 %} active{% endif %}" href="/resumen?days=30">{{ copy.ACTIONS.days_30 }}</a>
+  <a class="btn btn-outline-primary{% if days == 90 %} active{% endif %}" href="/resumen?days=90">{{ copy.ACTIONS.days_90 }}</a>
 </div>
-{% if can_reports %}
-<p class="mt-4"><a class="btn btn-primary" href="/informes">Descargar informe</a></p>
+
+<div class="row g-4 metric-grid">
+  <div class="col-12 col-md-6 col-xl-3">
+    {{ metric_big(kpis.total, copy.RESUMEN_UI.kpi_alerts, copy.RESUMEN_UI.kpi_days.format(n=days)) }}
+  </div>
+  <div class="col-12 col-md-6 col-xl-3">
+    {{ metric_big(kpis.by_level.get('CRITICO', kpis.by_level.get('evacuar', 0)), copy.RESUMEN_UI.kpi_evacuar, copy.RESUMEN_UI.kpi_evacuar_help) }}
+  </div>
+  <div class="col-12 col-md-6 col-xl-3">
+    {{ metric_big(kpis.avg_resolution_hours if kpis.avg_resolution_hours is not none else "—", copy.RESUMEN_UI.kpi_close, copy.RESUMEN_UI.kpi_close_help) }}
+  </div>
+  <div class="col-12 col-md-6 col-xl-3">
+    {{ metric_big(kpis.top_site.name if kpis.top_site else copy.RESUMEN_UI.no_data, copy.RESUMEN_UI.kpi_top, (kpis.top_site.count|string) if kpis.top_site else "") }}
+  </div>
+</div>
+
+{% if kpis.ranking %}
+<section class="card card-vigia border-0 shadow-sm mt-4">
+  <div class="card-body">
+    <h2 class="h5">{{ copy.RESUMEN_UI.ranking }}</h2>
+    <ul class="list-unstyled mb-0">
+      {% for row in kpis.ranking %}
+      <li class="d-flex align-items-center justify-content-between gap-3 mb-2">
+        <span>{{ row.name }}</span>
+        <strong class="col-reading">{{ row.count }}</strong>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+{% endif %}
+
+{% if kpis.trend %}
+<section class="card card-vigia border-0 shadow-sm mt-4">
+  <div class="card-body">
+    <h2 class="h5">{{ copy.RESUMEN_UI.trend }}</h2>
+    <ul class="list-unstyled mb-0 row g-2">
+      {% for t in kpis.trend %}
+      <li class="col-6 col-md-3 col-lg-2"><span class="text-body-secondary">{{ t.date }}</span> <strong>{{ t.count }}</strong></li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
 {% endif %}
 {% endblock %}

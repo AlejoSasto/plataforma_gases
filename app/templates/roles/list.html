@@ -1,27 +1,48 @@
 {% extends "base.html" %}
 {% from "components/macros.html" import page_header %}
-{% block page_title %}Roles{% endblock %}
+{% block page_title %}{{ copy.ADMIN_UI.roles_title }}{% endblock %}
 {% block content %}
-<div class="lab-banner">{{ copy.LAB_BADGE }}</div>
-{{ page_header("Roles y permisos", "Matriz de lectura. Los cambios van por la consola de administración.") }}
-<div class="card table-wrap">
-  <table class="table">
-    <thead>
-      <tr>
-        <th>Rol</th>
-        {% for p in perm_catalog %}<th class="help">{{ p.code }}</th>{% endfor %}
-      </tr>
-    </thead>
-    <tbody>
-    {% for r in roles %}
-      <tr>
-        <td>{{ r.name }}<div class="help">{{ r.description }}</div></td>
-        {% for p in perm_catalog %}
-          <td>{{ "sí" if p.code in r.permissions else "·" }}</td>
-        {% endfor %}
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
+{{ page_header(copy.ADMIN_UI.roles_title, purpose=copy.ADMIN_UI.roles_purpose) }}
+<div class="row g-4">
+  {% for r in roles %}
+  <div class="col-12 col-lg-6">
+    <section class="card card-vigia border-0 shadow-sm h-100">
+      <div class="card-body">
+        <h2 class="h5">{{ r.label or r.name }}</h2>
+        {% if r.description %}<p class="text-body-secondary">{{ r.description }}</p>{% endif %}
+        <ul class="mb-0">
+          {% for p in perm_catalog %}
+            {% if p.code in r.permissions %}
+            <li>{{ copy.ADMIN_UI.perm_can.format(accion=p.label or p.code) }}</li>
+            {% endif %}
+          {% endfor %}
+        </ul>
+      </div>
+    </section>
+  </div>
+  {% endfor %}
 </div>
+<details class="mt-4">
+  <summary>{{ copy.ADMIN_UI.roles_tech }}</summary>
+  <div class="table-responsive mt-3">
+    <table class="table table-hover align-middle table-vigia">
+      <thead>
+        <tr>
+          <th scope="col">{{ copy.ADMIN_UI.col_role }}</th>
+          {% for p in perm_catalog %}<th scope="col" class="small">{{ p.code }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in roles %}
+        <tr>
+          <td>{{ r.name }}</td>
+          {% for p in perm_catalog %}
+          <td>{{ copy.ADMIN_UI.yes if p.code in r.permissions else copy.ADMIN_UI.no_mark }}</td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</details>
 {% endblock %}

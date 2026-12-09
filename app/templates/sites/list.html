@@ -2,17 +2,48 @@
 {% from "components/macros.html" import page_header, empty_state, status_badge %}
 {% block page_title %}{{ copy.NAV.zonas }}{% endblock %}
 {% block content %}
-{{ page_header(copy.NAV.zonas, copy.PAGE_PURPOSE.zonas) }}
-{% if zones %}
-<div class="zone-grid" role="list">
-  {% for item in zones %}
-  <a class="card zone-row zone-row--{{ 'sindatos' if item.status_key == 'sin_datos' else item.status_key }}" href="/zonas/{{ item.id }}" role="listitem">
-    <h2>{{ item.name }}</h2>
-    <p class="help">{{ item.sensors_count }} sensores</p>
-    {{ status_badge(item.status_key) }}
-  </a>
-  {% endfor %}
+{{ page_header(copy.NAV.zonas, purpose=copy.PAGE_PURPOSE.zonas, help_slug="zonas") }}
+
+<div class="mb-4">
+  {% if attention_only %}
+  <a class="btn btn-outline-primary" href="/zonas">{{ copy.ZONAS_UI.attention_only }}</a>
+  {% else %}
+  <a class="btn btn-light border" href="/zonas?atencion=1">{{ copy.ZONAS_UI.attention_only }}</a>
+  {% endif %}
 </div>
+
+{% if level_groups %}
+{% for group in level_groups %}
+<section class="mb-5">
+  <h2 class="h5 mb-3">{{ group.name }}</h2>
+  <div class="row g-3" role="list">
+    {% for item in group.zones %}
+    <div class="col-12 col-md-6 col-xl-4" role="listitem">
+      <a class="card card-vigia border-0 shadow-sm h-100 text-decoration-none tilt motion-decor st-{{ item.status_key }}" href="{{ item.href }}">
+        <div class="card-body stack">
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <h3 class="h5 mb-0">{{ item.name }}</h3>
+            {{ status_badge(item.status_key) }}
+          </div>
+          <p class="text-body-secondary mb-0">{{ copy.ZONAS_UI.sensors_count.format(n=item.sensors_count) }}</p>
+          {% if item.gases %}
+          <ul class="list-unstyled mb-0 small">
+            {% for g in item.gases[:4] %}
+            <li class="d-flex justify-content-between gap-2">
+              <span>{{ g.gas }}</span>
+              <span class="col-reading">{{ g.value }}{% if g.unit %} {{ g.unit }}{% endif %}</span>
+            </li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+          {% if item.last_at %}<p class="text-body-secondary small mb-0">{{ item.last_at }}</p>{% endif %}
+        </div>
+      </a>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endfor %}
 {% else %}
   {{ empty_state("geo-alt", copy.EMPTY_SENSORS_TITLE, copy.EMPTY_SENSORS_TEXT) }}
 {% endif %}

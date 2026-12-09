@@ -1,22 +1,29 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header, filter_bar %}
-{% block page_title %}Bitácora{% endblock %}
+{% from "components/macros.html" import page_header, filter_bar, empty_state, button, pager %}
+{% block page_title %}{{ copy.NAV.bitacora }}{% endblock %}
 {% block content %}
-{{ page_header("Bitácora", "Quién hizo qué y cuándo, en frases.") }}
+{{ page_header(copy.NAV.bitacora, purpose=copy.PAGE_PURPOSE.bitacora, help_slug="bitacora") }}
 {% call filter_bar() %}
-<form method="get" class="row-flex">
-  <input name="action" value="{{ action }}" placeholder="Buscar acción">
-  <button class="btn btn-light border" type="submit">Filtrar</button>
+<form method="get" class="row g-3 align-items-end">
+  <div class="col-12 col-md-6">
+    <label class="form-label" for="action">{{ copy.ADMIN_UI.bitacora_search }}</label>
+    <input class="form-control" id="action" name="action" value="{{ action }}" placeholder="{{ copy.ADMIN_UI.bitacora_search }}">
+  </div>
+  <div class="col-auto">{{ button(copy.ACTIONS.filter, "neutral", type="submit") }}</div>
 </form>
 {% endcall %}
-<div class="card">
-  <ul class="timeline">
-    {% for e in entries %}
-      <li>{{ e.phrase }}</li>
-    {% else %}
-      <li class="muted">No hay movimientos con estos filtros</li>
-    {% endfor %}
-  </ul>
-</div>
-<p class="help">Pág. {{ page }} · {{ total }} registros</p>
+{% if entries %}
+<section class="card card-vigia border-0 shadow-sm">
+  <div class="card-body">
+    <ol class="timeline list-unstyled mb-0">
+      {% for e in entries %}
+      <li class="mb-3">{{ e.phrase }}</li>
+      {% endfor %}
+    </ol>
+  </div>
+</section>
+<p class="text-body-secondary mt-3">{{ copy.PAGE_OF.format(n=page, total=((total - 1) // 20) + 1 if total else 1) }}</p>
+{% else %}
+  {{ empty_state("bitacora", copy.EMPTY.bitacora_title, copy.EMPTY.bitacora_text if not action else copy.ADMIN_UI.bitacora_empty) }}
+{% endif %}
 {% endblock %}

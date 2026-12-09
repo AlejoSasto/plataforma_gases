@@ -95,4 +95,40 @@
       } catch (_) { /* toast ya mostrado */ }
     });
   }
+
+  function markPrefsSaved() {
+    const msg = document.getElementById("prefs-msg");
+    if (!msg) return;
+    msg.hidden = false;
+  }
+
+  const theme = localStorage.getItem("vigia.theme") || "auto";
+  const themeInput = document.querySelector(`input[name="theme"][value="${theme}"]`);
+  if (themeInput) themeInput.checked = true;
+  document.querySelectorAll('input[name="theme"]').forEach((el) => {
+    el.addEventListener("change", () => {
+      localStorage.setItem("vigia.theme", el.value);
+      document.documentElement.dataset.theme = el.value === "auto" ? "" : el.value;
+      markPrefsSaved();
+    });
+  });
+
+  const motion = document.getElementById("pref-motion");
+  if (motion) {
+    motion.checked = localStorage.getItem("vigia.motion") === "reduce";
+    motion.addEventListener("change", () => {
+      localStorage.setItem("vigia.motion", motion.checked ? "reduce" : "full");
+      document.documentElement.dataset.motion = motion.checked ? "reduce" : "full";
+      markPrefsSaved();
+    });
+  }
+
+  const sound = document.getElementById("pref-sound");
+  if (sound) {
+    sound.checked = localStorage.getItem("vigia.sound") === "on";
+    sound.addEventListener("change", () => {
+      localStorage.setItem("vigia.sound", sound.checked ? "on" : "off");
+      markPrefsSaved();
+    });
+  }
 })();

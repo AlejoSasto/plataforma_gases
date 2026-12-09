@@ -18,32 +18,7 @@ EXCLUDED_PARTS = ("laboratorio/", "ml/", "illustrations/")
 EXCLUDED_FILES = {"_componentes.html"}
 READABLE_ATTRS = ("aria-label", "placeholder", "title", "alt")
 
-PENDING_PLAN_07: set[str] = {
-    "ajustes/limites.html",
-    "alerts/list.html",
-    "audit/list.html",
-    "auth/invitar.html",
-    "auth/recuperar.html",
-    "dashboard/confiabilidad.html",
-    "dashboard/ejecutivo.html",
-    "dashboard/ingeniero.html",
-    "datos/calidad.html",
-    "historial.html",
-    "home.html",
-    "ingestion/panel.html",
-    "kiosk/list.html",
-    "operacion/turno.html",
-    "profile/index.html",
-    "reports/index.html",
-    "roles/list.html",
-    "sala.html",
-    "sites/detail.html",
-    "sites/list.html",
-    "sites/sensor_detail.html",
-    "stakeholders/interesado_alertas.html",
-    "stakeholders/list.html",
-    "users/list.html",
-}
+PENDING_PLAN_07: set[str] = set()
 
 pytestmark = pytest.mark.plan27
 

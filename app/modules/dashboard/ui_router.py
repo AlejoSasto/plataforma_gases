@@ -146,7 +146,7 @@ def _hoy_context(
         and not skip_scope
         and (user_has_permission(user, "sensors.manage") or user_has_permission(user, "users.manage"))
         else None,
-        "can_view_mine3d": (not skip_scope) and user_has_permission(user, "status.view"),
+        "can_view_mine3d": skip_scope or user_has_permission(user, "status.view"),
     }
 
 
@@ -273,25 +273,79 @@ def _instrument_cards(db, user: CurrentUser) -> list[dict]:
     return cards
 
 
+def _mine_level_key(name: str) -> str:
+    n = (name or "").casefold()
+    if "superf" in n:
+        return "superficie"
+    if "manto 2" in n or "manto2" in n:
+        return "manto2"
+    if "manto 1" in n or "manto1" in n:
+        return "manto1"
+    return dash_service.DEFAULT_MINE_LEVEL
+
+
+def _status_key(raw: str | None) -> str:
+    return copy.status_key(raw or "sin_datos")
+
+
 @router.get("/zonas", response_class=HTMLResponse)
-def zonas_list(request: Request, db: DbSession, user: CurrentUser, _: CanPred) -> HTMLResponse:
+def zonas_list(
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    _: CanPred,
+    atencion: int = Query(0, ge=0, le=1),
+) -> HTMLResponse:
     sites = dash_service.list_sites(db, user=user)
     cards = dash_service.semaforo(db, user=user)
+    order = {"evacuar": 4, "actuar": 3, "vigilar": 2, "normal": 1, "sin_datos": 0}
     worst: dict[int, str] = {}
+    gases: dict[int, list[dict]] = {}
+    last_at: dict[int, str] = {}
     for card in cards:
         sid = int(card["site_id"])
-        level = str(card.get("risk_level") or "sin_datos")
-        order = {"evacuar": 4, "actuar": 3, "vigilar": 2, "normal": 1, "sin_datos": 0}
+        level = _status_key(str(card.get("risk_level") or "sin_datos"))
         if order.get(level, 0) >= order.get(worst.get(sid, "sin_datos"), 0):
             worst[sid] = level
-    zones = [
-        {
-            **site,
-            "status_key": worst.get(int(site["id"]), "sin_datos"),
-            "status_word": copy.status_word(worst.get(int(site["id"]), "sin_datos")),
-        }
-        for site in sites
-    ]
+        gases.setdefault(sid, []).append(
+            {
+                "gas": card.get("gas_type"),
+                "value": card.get("last_value") or "—",
+                "unit": card.get("unit") or "",
+                "at": card.get("last_at") or "",
+                "status_key": level,
+                "sensor_id": card.get("sensor_id"),
+            }
+        )
+        if card.get("last_at") and (sid not in last_at or not last_at[sid]):
+            last_at[sid] = str(card.get("last_at") or "")
+    zones = []
+    for site in sites:
+        sid = int(site["id"])
+        status = worst.get(sid, "sin_datos")
+        if atencion and status in {"normal", "sin_datos"}:
+            continue
+        zones.append(
+            {
+                **site,
+                "status_key": status,
+                "status_word": copy.status_word(status),
+                "mine_level": _mine_level_key(str(site.get("name") or "")),
+                "gases": gases.get(sid, []),
+                "last_at": last_at.get(sid, ""),
+                "href": f"/zonas/{sid}",
+            }
+        )
+    level_groups = []
+    for key, name in copy.MINE_LEVELS.items():
+        group = [z for z in zones if z["mine_level"] == key]
+        if group:
+            level_groups.append({"key": key, "name": name, "zones": group})
+    orphan = [z for z in zones if z["mine_level"] not in copy.MINE_LEVELS]
+    if orphan:
+        level_groups.append(
+            {"key": "otros", "name": copy.MINE_LEVELS.get("manto1", "Zonas"), "zones": orphan}
+        )
     return _render(
         request,
         "sites/list.html",
@@ -299,6 +353,8 @@ def zonas_list(request: Request, db: DbSession, user: CurrentUser, _: CanPred) -
         title=copy.NAV["zonas"],
         active_nav="zonas",
         zones=zones,
+        level_groups=level_groups,
+        attention_only=bool(atencion),
     )
 
 
@@ -313,13 +369,40 @@ def equipo_detail_gone(sensor_id: int) -> RedirectResponse:
 
 
 @router.get("/zonas/{site_id}", response_class=HTMLResponse)
-def zona_detail(site_id: int, request: Request, db: DbSession, user: CurrentUser, _: CanPred) -> HTMLResponse:
+def zona_detail(
+    site_id: int,
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    _: CanPred,
+    tab: str = Query("gases"),
+) -> HTMLResponse:
     site = dash_service.get_site(db, site_id)
-    from app.shared.access import site_allowed
+    from app.shared.access import site_allowed, scoped_site_ids
 
     if not site_allowed(db, user, site_id):
         raise PermissionDeniedError("Zona fuera de tu alcance")
-    cards = [present.present_card(c) for c in dash_service.semaforo(db, site_id=site_id, user=user)]
+    raw_cards = dash_service.semaforo(db, site_id=site_id, user=user)
+    cards = [present.present_card(c) for c in raw_cards]
+    order = {"evacuar": 4, "actuar": 3, "vigilar": 2, "normal": 1, "sin_datos": 0}
+    status_key = "sin_datos"
+    for card in cards:
+        key = _status_key(str(card.get("status_key") or "sin_datos"))
+        if order.get(key, 0) >= order.get(status_key, 0):
+            status_key = key
+    visible = stake_service.alert_ids_visible_to_user(db, user.id)
+    scope = scoped_site_ids(db, user)
+    alert_items, _alert_total = alerts_service.list_alerts(
+        db,
+        offset=0,
+        limit=20,
+        status="abierta",
+        site_id=site_id,
+        site_ids=scope,
+        visible_ids=visible,
+    )
+    alerts = [present.present_alert(alerts_service.alert_to_dict(db, a)) for a in alert_items]
+    tab_key = tab if tab in {"gases", "detectores", "avisos"} else "gases"
     return _render(
         request,
         "sites/detail.html",
@@ -328,6 +411,11 @@ def zona_detail(site_id: int, request: Request, db: DbSession, user: CurrentUser
         active_nav="zonas",
         site={"id": site.id, "name": site.name, "description": site.description},
         cards=cards,
+        detectors=raw_cards,
+        alerts=alerts,
+        status_key=status_key,
+        tab=tab_key,
+        can_resolve="alerts.resolve" in user.permission_codes,
     )
 
 
@@ -341,10 +429,12 @@ def sensor_detail(
     hours: int = Query(24, ge=1, le=24 * 90),
 ) -> HTMLResponse:
     from app.shared.access import site_allowed
+    from app.shared.formatting import display_gas, display_sensor_code, display_site_name
 
     sensor = dash_service.get_sensor(db, sensor_id)
     if not site_allowed(db, user, sensor.site_id):
         raise PermissionDeniedError("Zona fuera de tu alcance")
+    site = dash_service.get_site(db, sensor.site_id)
     series = dash_service.series_for_sensor(db, sensor_id, hours=hours)
     readings = dash_service.recent_readings(db, sensor_id)
     forecasts = dash_service.recent_forecasts_for_sensor(db, sensor_id)
@@ -352,14 +442,17 @@ def sensor_detail(
     this = next((c for c in cards if c["sensor_id"] == sensor_id), None)
     presented = present.present_card(this) if this else present.present_card({"sensor_id": sensor_id, "risk_level": "sin_datos"})
     chart_payload = present.chart_now_and_next(db, sensor_id, hours=float(hours))
-    reading_rows = [[r.get("tiempo_inicio") or "—", r.get("leyendo") or "—"] for r in readings]
+    reading_rows = [[r.get("tiempo_inicio") or "—", r.get("leyendo") or "—"] for r in readings[:20]]
     last_fc = forecasts[0] if forecasts else None
     confidence = copy.confidence_phrase(last_fc.get("confidence") if last_fc else None)
+    gas_label = display_gas(sensor.gas_type)
+    zone_label = display_site_name(site.name)
+    title = copy.SENSOR_UI["title"].format(gas=gas_label, zona=zone_label)
     return _render(
         request,
         "sites/sensor_detail.html",
         user,
-        title=f"Sensor {sensor.code}",
+        title=title,
         active_nav="zonas",
         series=series,
         readings=readings,
@@ -370,6 +463,11 @@ def sensor_detail(
         reading_rows=reading_rows,
         confidence=confidence,
         has_forecast=bool(forecasts),
+        page_title_text=title,
+        sensor_code=display_sensor_code(sensor.code),
+        site_name=zone_label,
+        site_id=site.id,
+        gas_label=gas_label,
     )
 
 
@@ -387,16 +485,19 @@ def avisos_page(
     site_id: Optional[int] = None,
     origin: Optional[str] = None,
 ) -> HTMLResponse:
+    from math import ceil
+
     from app.shared.access import scoped_site_ids
 
     params = PageParams(page=page, page_size=page_size)
     visible = stake_service.alert_ids_visible_to_user(db, user.id)
     scope = scoped_site_ids(db, user)
+    status_key = status or "abierta"
     items, total = alerts_service.list_alerts(
         db,
         offset=params.offset,
         limit=params.page_size,
-        status=status or None,
+        status=status_key,
         level=level,
         site_id=site_id,
         site_ids=scope,
@@ -404,22 +505,53 @@ def avisos_page(
         origin=origin,
     )
     alerts = [present.present_alert(alerts_service.alert_to_dict(db, a)) for a in items]
+    live_alerts = [a for a in alerts if a.get("origin") != "historico"]
+    historic_alerts = [a for a in alerts if a.get("origin") == "historico"]
+    counts: dict[str, int] = {}
+    for key in ("abierta", "reconocida", "resuelta"):
+        _items, n = alerts_service.list_alerts(
+            db,
+            offset=0,
+            limit=1,
+            status=key,
+            site_ids=scope,
+            visible_ids=visible,
+        )
+        counts[key] = n
+    pages = max(1, ceil(total / page_size)) if total else 1
+    qs = []
+    if level:
+        qs.append(f"level={level}")
+    if site_id:
+        qs.append(f"site_id={site_id}")
+    if origin:
+        qs.append(f"origin={origin}")
+    qs.append(f"status={status_key}")
+    filter_qs = "&".join(qs)
+    has_filters = bool(level or site_id or origin)
     return _render(
         request,
         "alerts/list.html",
         user,
-        title="Avisos",
+        title=copy.NAV["avisos"],
         active_nav="avisos",
         alerts=alerts,
+        live_alerts=live_alerts,
+        historic_alerts=historic_alerts,
         total=total,
         page=page,
+        pages=pages,
         page_size=page_size,
-        status=status or "abierta",
+        status=status_key,
         level=level or "",
         site_id=site_id or "",
         origin=origin or "",
         sites=dash_service.list_sites(db, user=user),
         can_resolve="alerts.resolve" in user.permission_codes,
+        status_counts=counts,
+        filter_qs=filter_qs,
+        has_filters=has_filters,
+        levels_selected=[level] if level else [],
     )
 
 
@@ -597,6 +729,8 @@ def calidad_datos(request: Request, db: DbSession, user: CurrentUser, _: CanQual
     quality = present.data_quality(db)
     coverage_rows = [[c["sensor"], c["readings_24h"]] for c in quality["coverage"]]
     issue_rows = [[i["code"], i["severity"], i["when"] or ""] for i in quality["issues"]]
+    ok_sensors = sum(1 for _name, n in coverage_rows if int(n or 0) > 0)
+    gap_sensors = sum(1 for _name, n in coverage_rows if int(n or 0) <= 0)
     g1 = {}
     g1_path = Path(__file__).resolve().parents[3] / "reports" / "diagnostico" / "diagnostico_g1.json"
     if g1_path.exists():
@@ -605,11 +739,13 @@ def calidad_datos(request: Request, db: DbSession, user: CurrentUser, _: CanQual
         request,
         "datos/calidad.html",
         user,
-        title="Calidad de los datos",
+        title=copy.NAV["calidad"],
         active_nav="calidad",
         quality=quality,
         coverage_rows=coverage_rows,
         issue_rows=issue_rows,
+        ok_sensors=ok_sensors,
+        gap_sensors=gap_sensors,
         g1=g1,
     )
 

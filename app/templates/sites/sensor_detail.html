@@ -1,27 +1,41 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header, status_badge, chart, data_table %}
-{% block page_title %}{{ series.sensor_code }}{% endblock %}
+{% from "components/macros.html" import page_header, breadcrumbs, status_badge, chart, data_table %}
+{% block page_title %}{{ page_title_text }}{% endblock %}
+{% block breadcrumbs %}{{ breadcrumbs([(copy.NAV.zonas, "/zonas"), (site_name, "/zonas/" ~ site_id), (page_title_text, "")]) }}{% endblock %}
 {% block content %}
-{{ page_header(series.sensor_code, series.site_name ~ " · " ~ series.gas_type) }}
-<div class="row-flex" style="margin-bottom: var(--space-4)">
+{{ page_header(page_title_text, purpose=copy.SENSOR_UI.code.format(code=sensor_code), help_slug="zonas") }}
+
+<div class="d-flex flex-wrap align-items-center gap-3 mb-4">
   {{ status_badge(status_key) }}
-  <a class="btn btn-light border btn-sm" href="?hours=24">24 h</a>
-  <a class="btn btn-light border btn-sm" href="?hours=168">7 días</a>
-  <a class="btn btn-light border btn-sm" href="?hours=720">30 días</a>
+  <div class="btn-group" role="group" aria-label="{{ copy.ACTIONS.period }}">
+    <a class="btn btn-outline-primary{% if hours == 24 %} active{% endif %}" href="?hours=24" aria-current="{{ 'true' if hours == 24 else 'false' }}">{{ copy.ACTIONS.hours_24 }}</a>
+    <a class="btn btn-outline-primary{% if hours == 168 %} active{% endif %}" href="?hours=168" aria-current="{{ 'true' if hours == 168 else 'false' }}">{{ copy.ACTIONS.days_7 }}</a>
+    <a class="btn btn-outline-primary{% if hours == 720 %} active{% endif %}" href="?hours=720" aria-current="{{ 'true' if hours == 720 else 'false' }}">{{ copy.ACTIONS.days_30 }}</a>
+  </div>
 </div>
-<h2>Ahora y lo que viene</h2>
+
+<h2 class="h5">{{ copy.SENSOR_UI.now_next }}</h2>
 {% if chart_payload and chart_payload.get('data_until_label') %}
-<p class="help">Datos hasta el {{ chart_payload.data_until_label }}</p>
+<p class="text-body-secondary">{{ copy.SENSOR_UI.data_until.format(fecha=chart_payload.data_until_label) }}</p>
 {% endif %}
 {{ chart("now", data_json=chart_payload) }}
-<div class="layout-2" style="margin-top: var(--space-5)">
-  <div class="card">
-    <h2>Últimas lecturas</h2>
-    {{ data_table(["Hora", "Valor"], reading_rows) }}
+
+<div class="row g-4 mt-1">
+  <div class="col-12 col-lg-8">
+    <section class="card card-vigia border-0 shadow-sm">
+      <div class="card-body">
+        <h2 class="h5">{{ copy.SENSOR_UI.readings }}</h2>
+        {{ data_table([copy.SENSOR_UI.col_time, copy.SENSOR_UI.col_value], reading_rows, reading_cols=(1,)) }}
+      </div>
+    </section>
   </div>
-  <div class="card">
-    <p class="muted">{{ confidence }}</p>
-    <p class="help">{{ copy.NO_MODEL if not has_forecast else "Lo que viene se actualiza con cada paso de la línea de tiempo." }}</p>
+  <div class="col-12 col-lg-4">
+    <section class="card card-vigia border-0 shadow-sm">
+      <div class="card-body stack">
+        <p class="mb-0">{{ confidence }}</p>
+        <p class="text-body-secondary mb-0">{{ copy.NO_MODEL if not has_forecast else copy.PAGE_PURPOSE.zonas }}</p>
+      </div>
+    </section>
   </div>
 </div>
 {% endblock %}

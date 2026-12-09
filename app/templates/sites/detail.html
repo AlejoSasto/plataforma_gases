@@ -1,14 +1,62 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header, zone_card, empty_state %}
+{% from "components/macros.html" import page_header, breadcrumbs, status_banner, zone_card, alert_list, empty_state, status_badge, button %}
 {% block page_title %}{{ site.name }}{% endblock %}
+{% block breadcrumbs %}{{ breadcrumbs([(copy.NAV.zonas, "/zonas"), (site.name, "")]) }}{% endblock %}
 {% block content %}
-{{ page_header(site.name, site.description or "Sensores de la zona") }}
-<p><a href="/zonas">Volver a zonas</a></p>
-{% if not cards %}
-  {{ empty_state("circle-dashed", "Esta zona aún no tiene sensores", "Cuando haya lecturas, el estado aparecerá aquí.") }}
+{{ page_header(site.name, purpose=site.description or copy.PAGE_PURPOSE.zonas, help_slug="zonas") }}
+{{ status_banner(site.name, status_key) }}
+
+<ul class="nav nav-pills flex-wrap gap-2 mb-4" role="tablist">
+  <li class="nav-item"><a class="nav-link{% if tab == 'gases' %} active{% endif %}" href="/zonas/{{ site.id }}?tab=gases">{{ copy.ZONAS_UI.tab_gases }}</a></li>
+  <li class="nav-item"><a class="nav-link{% if tab == 'detectores' %} active{% endif %}" href="/zonas/{{ site.id }}?tab=detectores">{{ copy.ZONAS_UI.tab_detectors }}</a></li>
+  <li class="nav-item"><a class="nav-link{% if tab == 'avisos' %} active{% endif %}" href="/zonas/{{ site.id }}?tab=avisos">{{ copy.ZONAS_UI.tab_alerts }}</a></li>
+</ul>
+
+{% if tab == 'gases' %}
+  {% if not cards %}
+    {{ empty_state("circle-dashed", copy.ZONAS_UI.empty_zone, copy.ZONAS_UI.empty_zone_text) }}
+  {% else %}
+  <div class="row g-3">
+    {% for c in cards %}
+    <div class="col-12 col-md-6">{{ zone_card(c) }}</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+{% elif tab == 'detectores' %}
+  <div class="table-responsive">
+    <table class="table table-hover align-middle table-vigia">
+      <thead>
+        <tr>
+          <th scope="col">{{ copy.ZONAS_UI.detector_code }}</th>
+          <th scope="col">{{ copy.ZONAS_UI.gas }}</th>
+          <th scope="col">{{ copy.ZONAS_UI.reading }}</th>
+          <th scope="col">{{ copy.ZONAS_UI.updated }}</th>
+          <th scope="col">{{ copy.ACTIONS.level }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in detectors %}
+        <tr>
+          <td><a href="/sensores/{{ d.sensor_id }}">{{ d.sensor_code }}</a></td>
+          <td>{{ d.gas_type }}</td>
+          <td class="col-reading">{% if d.last_value %}{{ d.last_value }}{% if d.unit %} {{ d.unit }}{% endif %}{% else %}—{% endif %}</td>
+          <td>{{ d.last_at or "—" }}</td>
+          <td>{{ status_badge(d.risk_level) }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="text-body-secondary">{{ copy.EMPTY.tabla }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 {% else %}
-<div class="zone-grid">
-  {% for c in cards %}{{ zone_card(c) }}{% endfor %}
-</div>
+  {% if alerts %}
+    {{ alert_list(alerts, can_resolve) }}
+  {% else %}
+    {{ empty_state("bell-off", copy.EMPTY_ALERTS_TITLE, copy.EMPTY_ALERTS_TEXT, compact=true) }}
+  {% endif %}
 {% endif %}
+
+<p class="mt-4">{{ button(copy.ACTIONS.back, "link", href="/zonas") }}</p>
+<p class="support-note text-body-secondary mt-2 mb-0">{{ copy.SUPPORT_NOTE }}</p>
 {% endblock %}

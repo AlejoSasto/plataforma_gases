@@ -411,6 +411,56 @@ textarea:not(.form-control) { padding: var(--sp-3); }
 .key-line--dash { border-top: 2px dashed var(--chart-expected); }
 .key-band { width: 22px; height: 10px; background: var(--chart-band); border-radius: 2px; }
 
+/* ---------- Sala + pictograma confiabilidad ---------- */
+.sala-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
+  gap: var(--sp-4);
+  margin: var(--sp-4) 0;
+  min-height: 60vh;
+}
+.sala-mine .mine3d { height: min(70vh, 640px); }
+.sala-alerts { max-height: 70vh; overflow: auto; }
+.pictogram-10 {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: var(--sp-2);
+  max-width: 28rem;
+}
+.pictogram-10__cell {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-control);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.pictogram-10__cell.is-ok {
+  background: color-mix(in srgb, var(--c-agua) 18%, transparent);
+  border-color: var(--c-agua);
+  color: var(--c-agua);
+}
+html[data-theme="sala"] .sala-layout,
+body.sala .sala-layout { color: var(--text); }
+.avatar-initials {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-right: var(--sp-2);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--c-agua) 16%, transparent);
+  color: var(--c-agua);
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+.stake-row { cursor: pointer; }
+@media (max-width: 1099px) {
+  .sala-layout { grid-template-columns: 1fr; }
+  .sala-alerts { max-height: none; }
+}
+
 /* ---------- Puntos de quiebre ---------- */
 @media (max-width: 1099px) {
   .layout-2, .home-grid { grid-template-columns: 1fr; }

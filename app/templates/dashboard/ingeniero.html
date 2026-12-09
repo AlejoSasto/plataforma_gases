@@ -1,30 +1,41 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header %}
-{% block page_title %}Datos{% endblock %}
+{% from "components/macros.html" import page_header, button %}
+{% block page_title %}{{ copy.INGENIERO_UI.title }}{% endblock %}
 {% block content %}
-<div class="lab-banner">{{ copy.LAB_BADGE }}</div>
-{{ page_header("Panel técnico", "Cargas recientes y catálogo del laboratorio.") }}
-<p><a class="btn btn-primary" href="/datos/cargar">{{ copy.NAV.cargar }}</a> <a class="btn btn-light border" href="/laboratorio">{{ copy.NAV.laboratorio }}</a></p>
-<div class="layout-2" style="margin-top: var(--space-5)">
-  <div class="card">
-    <h2>Cargas</h2>
-    <ul>
-    {% for r in snapshot.etl_runs %}
-      <li>{{ r.started_at }} · {{ r.status }} · {{ r.rows_ingested }} lecturas</li>
-    {% else %}
-      <li class="muted">Sin cargas</li>
-    {% endfor %}
-    </ul>
+<div class="tech-zone lab-banner">{{ copy.LAB_BADGE }}</div>
+{{ page_header(copy.INGENIERO_UI.title, purpose=copy.INGENIERO_UI.purpose) }}
+<p class="d-flex flex-wrap gap-2">
+  {{ button(copy.NAV.cargar, "primary", href="/datos/cargar") }}
+  {{ button(copy.NAV.laboratorio, "neutral", href="/laboratorio") }}
+</p>
+<div class="row g-4 mt-1">
+  <div class="col-12 col-lg-6">
+    <section class="card card-vigia border-0 shadow-sm">
+      <div class="card-body">
+        <h2 class="h5">{{ copy.INGENIERO_UI.loads }}</h2>
+        <ul class="mb-0">
+          {% for r in snapshot.etl_runs %}
+          <li>{{ r.started_at }} · {{ r.status }} · {{ r.rows_ingested }} {{ copy.INGENIERO_UI.readings }}</li>
+          {% else %}
+          <li class="text-body-secondary">{{ copy.INGENIERO_UI.empty_loads }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </section>
   </div>
-  <div class="card">
-    <h2>Modelos</h2>
-    <ul>
-    {% for m in snapshot.models %}
-      <li><a href="/laboratorio/modelos/{{ m.id }}">{{ m.name }} v{{ m.version }}</a> · {{ m.status }}</li>
-    {% else %}
-      <li class="muted">Sin modelos</li>
-    {% endfor %}
-    </ul>
+  <div class="col-12 col-lg-6">
+    <section class="card card-vigia border-0 shadow-sm">
+      <div class="card-body">
+        <h2 class="h5">{{ copy.INGENIERO_UI.models }}</h2>
+        <ul class="mb-0">
+          {% for m in snapshot.models %}
+          <li><a href="/laboratorio/modelos/{{ m.id }}">{{ m.name }} v{{ m.version }}</a> · {{ m.status }}</li>
+          {% else %}
+          <li class="text-body-secondary">{{ copy.INGENIERO_UI.empty_models }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </section>
   </div>
 </div>
 {% endblock %}

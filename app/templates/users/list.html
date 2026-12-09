@@ -1,74 +1,104 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header %}
-{% block page_title %}Equipo{% endblock %}
+{% from "components/macros.html" import page_header, button %}
+{% block page_title %}{{ copy.NAV.equipo }}{% endblock %}
 {% block content %}
-{{ page_header("Equipo", "Quién entra a la plataforma y con qué rol.") }}
-<div class="card table-wrap">
-  <table class="table">
-    <thead>
-      <tr>
-        <th>Nombre</th><th>Correo</th><th>Rol</th><th>Zonas</th><th>Último ingreso</th><th>Estado</th><th></th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for u in users %}
-      <tr>
-        <td>{{ u.full_name }}</td>
-        <td>{{ u.email }}</td>
-        <td>{{ u.role_labels }}</td>
-        <td>{{ u.site_label }}</td>
-        <td>{{ u.last_login_label }}</td>
-        <td>{{ u.status }}</td>
-        <td class="actions">
-          <button class="btn btn-light border btn-sm" type="button" data-role="{{ u.id }}">Rol</button>
-          <button class="btn btn-light border btn-sm" type="button" data-zones="{{ u.id }}">Zonas</button>
-          {% if u.locked %}<button class="btn btn-light border btn-sm" type="button" data-unlock="{{ u.id }}">Desbloquear</button>{% endif %}
-          <button class="btn btn-light border btn-sm" type="button" data-force="{{ u.id }}">Pedir contraseña</button>
-          {% if u.is_active %}<button class="btn btn-light border btn-sm" type="button" data-off="{{ u.id }}">Desactivar</button>{% endif %}
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</div>
-<div class="layout-2" style="margin-top: var(--space-5)">
-  <div class="card stack">
-    <h2>Invitar</h2>
-    <p class="help">La persona recibe un enlace para crear su contraseña. No se inventan claves a mano.</p>
-    <form id="invite-form" class="stack">
-      <label for="inv-name">Nombre</label>
-      <input id="inv-name" required>
-      <label for="inv-email">Correo</label>
-      <input type="email" id="inv-email" required>
-      <label for="inv-roles">Rol</label>
-      <select id="inv-roles" multiple size="6">
-        {% for r in roles %}<option value="{{ r.id }}">{{ r.label or r.name }}</option>{% endfor %}
-      </select>
-      <label for="inv-sites">Zonas</label>
-      <select id="inv-sites" multiple size="4">
-        {% for s in sites %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
-      </select>
-      <button class="btn btn-primary" type="submit">Enviar invitación</button>
-      <p class="help" id="inv-msg"></p>
-    </form>
+{% set actions %}{{ button(copy.ACTIONS.invite, "primary", href="#invite-form") }}{% endset %}
+{{ page_header(copy.NAV.equipo, purpose=copy.PAGE_PURPOSE.equipo, actions=actions, help_slug="equipo") }}
+<section class="card card-vigia border-0 shadow-sm">
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle table-vigia mb-0">
+        <thead>
+          <tr>
+            <th scope="col">{{ copy.ADMIN_UI.col_person }}</th>
+            <th scope="col">{{ copy.ADMIN_UI.col_email }}</th>
+            <th scope="col">{{ copy.ADMIN_UI.col_role }}</th>
+            <th scope="col">{{ copy.ADMIN_UI.col_zones }}</th>
+            <th scope="col">{{ copy.ADMIN_UI.col_login }}</th>
+            <th scope="col">{{ copy.ADMIN_UI.col_status }}</th>
+            <th scope="col">{{ copy.ADMIN_UI.col_actions }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for u in users %}
+          <tr>
+            <td>
+              <span class="avatar-initials" aria-hidden="true">{{ u.full_name[:1] }}</span>
+              {{ u.full_name }}
+            </td>
+            <td>{{ u.email }}</td>
+            <td><span class="badge text-bg-light">{{ u.role_labels }}</span></td>
+            <td>{{ u.site_label }}</td>
+            <td>{{ u.last_login_label }}</td>
+            <td>{{ u.status }}</td>
+            <td>
+              <div class="dropdown">
+                <button class="btn btn-light border btn-sm" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="{{ copy.ADMIN_UI.more_actions }}">{{ copy.NAV.mas }}</button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                  <li><button class="dropdown-item" type="button" data-role="{{ u.id }}">{{ copy.ADMIN_UI.btn_role }}</button></li>
+                  <li><button class="dropdown-item" type="button" data-zones="{{ u.id }}">{{ copy.ADMIN_UI.btn_zones }}</button></li>
+                  {% if u.locked %}<li><button class="dropdown-item" type="button" data-unlock="{{ u.id }}">{{ copy.ADMIN_UI.btn_unlock }}</button></li>{% endif %}
+                  <li><button class="dropdown-item" type="button" data-force="{{ u.id }}">{{ copy.ADMIN_UI.btn_force }}</button></li>
+                  {% if u.is_active %}
+                  <li><hr class="dropdown-divider"></li>
+                  <li><button class="dropdown-item" type="button" data-off="{{ u.id }}">{{ copy.ADMIN_UI.btn_off }}</button></li>
+                  {% endif %}
+                </ul>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
-  <div class="card stack">
-    <h2>Cambiar rol o zonas</h2>
-    <p class="help">Elige a la persona en la tabla. Los cambios quedan en la bitácora.</p>
-    <form id="role-form" class="stack hidden">
-      <input type="hidden" id="role-uid">
-      <select id="role-ids" multiple size="6">
-        {% for r in roles %}<option value="{{ r.id }}">{{ r.label or r.name }}</option>{% endfor %}
-      </select>
-      <button class="btn btn-primary" type="submit">Guardar rol</button>
-    </form>
-    <form id="zone-form" class="stack hidden">
-      <input type="hidden" id="zone-uid">
-      <select id="zone-ids" multiple size="6">
-        {% for s in sites %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
-      </select>
-      <button class="btn btn-primary" type="submit">Guardar zonas</button>
-    </form>
+</section>
+<div class="row g-4 mt-1">
+  <div class="col-12 col-lg-6">
+    <section class="card card-vigia border-0 shadow-sm">
+      <div class="card-body stack">
+        <h2 class="h5">{{ copy.ADMIN_UI.invite_title }}</h2>
+        <p class="text-body-secondary">{{ copy.ADMIN_UI.invite_help }}</p>
+        <form id="invite-form" class="stack">
+          <label class="form-label" for="inv-name">{{ copy.ADMIN_UI.invite_name }}</label>
+          <input class="form-control" id="inv-name" required>
+          <label class="form-label" for="inv-email">{{ copy.ADMIN_UI.invite_email }}</label>
+          <input class="form-control" type="email" id="inv-email" required>
+          <label class="form-label" for="inv-roles">{{ copy.ADMIN_UI.invite_roles }}</label>
+          <select class="form-select" id="inv-roles" multiple size="6">
+            {% for r in roles %}<option value="{{ r.id }}">{{ r.label or r.name }}</option>{% endfor %}
+          </select>
+          <label class="form-label" for="inv-sites">{{ copy.ADMIN_UI.invite_sites }}</label>
+          <select class="form-select" id="inv-sites" multiple size="4">
+            {% for s in sites %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+          </select>
+          {{ button(copy.ADMIN_UI.invite_send, "primary", type="submit") }}
+          <p class="text-body-secondary mb-0" id="inv-msg"></p>
+        </form>
+      </div>
+    </section>
+  </div>
+  <div class="col-12 col-lg-6">
+    <section class="card card-vigia border-0 shadow-sm">
+      <div class="card-body stack">
+        <h2 class="h5">{{ copy.ADMIN_UI.edit_role_zones }}</h2>
+        <p class="text-body-secondary">{{ copy.ADMIN_UI.edit_help }}</p>
+        <form id="role-form" class="stack hidden">
+          <input type="hidden" id="role-uid">
+          <select class="form-select" id="role-ids" multiple size="6">
+            {% for r in roles %}<option value="{{ r.id }}">{{ r.label or r.name }}</option>{% endfor %}
+          </select>
+          {{ button(copy.ADMIN_UI.save_role, "primary", type="submit") }}
+        </form>
+        <form id="zone-form" class="stack hidden">
+          <input type="hidden" id="zone-uid">
+          <select class="form-select" id="zone-ids" multiple size="6">
+            {% for s in sites %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+          </select>
+          {{ button(copy.ADMIN_UI.save_zones, "primary", type="submit") }}
+        </form>
+      </div>
+    </section>
   </div>
 </div>
 {% endblock %}

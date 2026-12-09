@@ -79,7 +79,7 @@ No es un microservicio. El asistente de Preguntar (Plan 26) es opcional y viene 
 | **23** Auditoría / ajustes tesis | científico + UI | 🔄 F7 parcialmente ✅ (`reference_time`, E2E charts); faltan F5→F1→F2→F3→F8→F4/F6 |
 | **25** Plataforma con datos reales | equipos, decreto, benchmark | 🔄 F0–F7 y F6 en código; F10 E2E de gráficas bloqueado por Playwright |
 | **26** Asistente conversacional | Preguntar | 🔄 Herramientas, manual, PDF y suite en verde. Gemini y capturas reales pendientes |
-| **27** Rediseño UX v2 | OE4 interfaz | 🔄 Bootstrap 5.3 + tema Páramo + IBM Plex + BI icons + motion/3D. Barrido F1–F5/F7–F9 avanzado. Faltan axe completo, barrido e2e por rol, SUS y el resto del inventario de 26 vistas |
+| **27** Rediseño UX v2 | OE4 interfaz | 🔄 Bootstrap 5.3 + tema Páramo + IBM Plex + BI icons + motion/3D. Inventario 27.7 de pantallas migrado (copy + componentes). Faltan axe completo, barrido e2e por rol y SUS (plan 08 B–E) |
 | 09 Despliegue GCP | F8 | ⬜ edge-first pendiente |
 | 10 Hardening (resto) | F9 | ⬜ k6, pip-audit, HSTS prod, backups |
 

@@ -1,19 +1,33 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import status_banner, status_badge, zone_card %}
-{% block title %}Sala de control{% endblock %}
+{% from "components/macros.html" import status_banner, alert_list, mine3d, empty_state, zone_card %}
+{% block title %}{{ copy.SALA_UI.title }}{% endblock %}
 {% block sala %}
-{{ status_banner(banner, banner_level) }}
-<div id="sala-alerts" class="stack" style="margin: var(--space-4) 0">
-  {% for a in alerts %}
-  <div class="card">{{ status_badge(a.status_key) }} <strong>{{ a.title }}</strong> — {{ a.headline }}</div>
-  {% endfor %}
+{{ status_banner(banner, banner_level, sentence=banner_summary or '', updated=clock or '', updated_label='') }}
+<div class="sala-layout">
+  <section class="sala-mine" aria-label="{{ copy.MINE3D.list_label }}">
+    {% if can_view_mine3d %}
+      {{ mine3d("/dashboard/api/mina3d", cards, mode="kiosk") }}
+    {% else %}
+      <div class="zone-grid" id="sala-zones">
+        {% for c in cards %}{{ zone_card(c) }}{% endfor %}
+      </div>
+    {% endif %}
+  </section>
+  <aside class="sala-alerts" id="sala-alerts">
+    {% if alerts %}
+      {{ alert_list(alerts, false) }}
+    {% else %}
+      {{ empty_state("bell-off", copy.EMPTY_ALERTS_TITLE, copy.EMPTY_ALERTS_TEXT, compact=true) }}
+    {% endif %}
+  </aside>
 </div>
-<div class="zone-grid" id="sala-zones">
-  {% for c in cards %}{{ zone_card(c) }}{% endfor %}
-</div>
-<p class="help">Pantalla de sala. Las zonas rotan cada 20 s.</p>
-<button class="btn btn-light border" type="button" id="sound-toggle" data-sala-evacuar="{{ 'true' if banner_level == 'evacuar' else 'false' }}">Sonido para Evacuar (opcional)</button>
+<p class="text-body-secondary">{{ copy.SALA_UI.hint }}</p>
+<button class="btn btn-light border" type="button" id="sound-toggle"
+        data-sala-evacuar="{{ 'true' if banner_level == 'evacuar' else 'false' }}"
+        data-label-off="{{ copy.SALA_UI.sound_off }}"
+        data-label-on="{{ copy.SALA_UI.sound_on }}">{{ copy.SALA_UI.sound_off }}</button>
 {% endblock %}
 {% block scripts %}
+<script type="module" src="/static/js/mine3d.js"></script>
 <script src="/static/js/pages/sala.js"></script>
 {% endblock %}

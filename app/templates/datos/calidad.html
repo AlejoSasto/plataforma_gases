@@ -1,26 +1,35 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header, data_table %}
-{% block page_title %}Calidad de los datos{% endblock %}
+{% from "components/macros.html" import page_header, data_table, metric_big %}
+{% block page_title %}{{ copy.NAV.calidad }}{% endblock %}
 {% block content %}
-{{ page_header("Calidad de los datos", "Cobertura, huecos y la decisión de horizonte.") }}
-<div class="card" style="margin-bottom: var(--space-5)">
-  <h2>Horizonte que podemos mirar</h2>
-  <p>{{ quality.g0.note }}</p>
-</div>
-{% if g1 %}
-<div class="card" style="margin-bottom: var(--space-5)">
-  <h2>Parámetros elegidos</h2>
-  <p>Ventana de {{ g1.parameters.lookback_steps }} pasos. Semántica de la lectura: {{ g1.leyendo.conclusion }}. {{ g1.leyendo.detail }}</p>
-</div>
-{% endif %}
-<div class="layout-2">
-  <div class="card">
-    <h2>Lecturas del último día</h2>
-    {{ data_table(["Sensor", "Lecturas"], coverage_rows) }}
+{{ page_header(copy.NAV.calidad, purpose=copy.PAGE_PURPOSE.calidad, help_slug="calidad") }}
+<section class="card card-vigia border-0 shadow-sm mb-4">
+  <div class="card-body">
+    <h2 class="h5">{{ copy.CALIDAD_UI.horizon }}</h2>
+    <p class="mb-0">{{ quality.g0.note }}</p>
   </div>
-  <div class="card">
-    <h2>Problemas detectados</h2>
-    {{ data_table(["Código", "Gravedad", "Cuándo"], issue_rows) }}
+</section>
+<div class="row g-4 mb-4">
+  <div class="col-md-4">{{ metric_big(ok_sensors, copy.CALIDAD_UI.ok_sensors) }}</div>
+  <div class="col-md-4">{{ metric_big(gap_sensors, copy.CALIDAD_UI.gap_sensors) }}</div>
+  <div class="col-md-4">{{ metric_big(issue_rows|length, copy.CALIDAD_UI.rejected) }}</div>
+</div>
+<div class="row g-4">
+  <div class="col-12 col-lg-6">
+    <section class="card card-vigia border-0 shadow-sm">
+      <div class="card-body">
+        <h2 class="h5">{{ copy.CALIDAD_UI.coverage }}</h2>
+        {{ data_table([copy.CALIDAD_UI.col_sensor, copy.CALIDAD_UI.col_readings], coverage_rows, reading_cols=(1,)) }}
+      </div>
+    </section>
+  </div>
+  <div class="col-12 col-lg-6">
+    <section class="card card-vigia border-0 shadow-sm">
+      <div class="card-body">
+        <h2 class="h5">{{ copy.CALIDAD_UI.issues }}</h2>
+        {{ data_table([copy.CALIDAD_UI.col_code, copy.CALIDAD_UI.col_sev, copy.CALIDAD_UI.col_when], issue_rows) }}
+      </div>
+    </section>
   </div>
 </div>
 {% endblock %}
