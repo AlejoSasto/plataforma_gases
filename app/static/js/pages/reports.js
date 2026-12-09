@@ -1,8 +1,8 @@
 (function () {
   const form = document.getElementById("report-form");
   if (!form) return;
-  const start = document.getElementById("start");
-  const end = document.getElementById("end");
+  const start = document.getElementById("desde");
+  const end = document.getElementById("hasta");
   const periodFields = document.getElementById("period-fields");
   const pdfBtn = document.getElementById("report-pdf");
   const xlsxBtn = document.getElementById("report-xlsx");
@@ -19,7 +19,7 @@
   if (start) start.value = shiftDays(30);
 
   function rtype() {
-    const picked = document.querySelector('input[name="rtype"]:checked');
+    const picked = document.querySelector('input[name="tipo"]:checked');
     return picked ? picked.value : "alertas";
   }
 
@@ -31,10 +31,22 @@
     if (xlsxBtn) xlsxBtn.classList.toggle("hidden", rtype() !== "ejecutivo");
   }
 
-  document.querySelectorAll('input[name="rtype"]').forEach((el) => {
+  function setPeriodActive(activeBtn) {
+    document.querySelectorAll("[data-period]").forEach((btn) => {
+      const on = btn === activeBtn;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
+  function triggerPeriodo() {
+    if (window.htmx) htmx.trigger(document.body, "vigia:periodo");
+  }
+
+  document.querySelectorAll('input[name="tipo"]').forEach((el) => {
     el.addEventListener("change", () => {
       syncType();
-      document.body.dispatchEvent(new Event("reports-refresh"));
+      triggerPeriodo();
     });
   });
 
@@ -49,7 +61,8 @@
         start.value = shiftDays(parseInt(key, 10));
         end.value = todayISO();
       }
-      document.body.dispatchEvent(new Event("reports-refresh"));
+      setPeriodActive(btn);
+      triggerPeriodo();
     });
   });
 
@@ -61,8 +74,14 @@
   if (preview) {
     document.body.addEventListener("htmx:afterSwap", (ev) => {
       if (ev.target !== preview) return;
-      const empty = preview.querySelector(".empty");
-      setDownloadEnabled(!empty);
+      const empty = preview.querySelector(".empty, [data-preview-empty]");
+      const hasContent = preview.textContent.trim().length > 0 && !empty;
+      setDownloadEnabled(hasContent);
+      if (empty && msg) {
+        msg.textContent = (PG.t && PG.t("reports.preview_empty")) || "";
+      } else if (msg) {
+        msg.textContent = "";
+      }
     });
     preview.addEventListener("htmx:responseError", () => {
       setDownloadEnabled(false);
@@ -70,19 +89,20 @@
     });
   }
 
-  document.body.addEventListener("reports-refresh", () => {
-    if (window.htmx) htmx.trigger(preview, "change");
-  });
-  start.addEventListener("change", () => document.body.dispatchEvent(new Event("reports-refresh")));
-  end.addEventListener("change", () => document.body.dispatchEvent(new Event("reports-refresh")));
+  start.addEventListener("change", triggerPeriodo);
+  end.addEventListener("change", triggerPeriodo);
 
   syncType();
+  const defaultPeriod = document.querySelector('[data-period="30"]');
+  if (defaultPeriod) setPeriodActive(defaultPeriod);
 
   async function generate(formato, btn) {
-    if (msg) msg.textContent = PG.t ? PG.t("busy.preparing_report") : "";
+    if (msg) msg.textContent = "";
     let url;
     let body = {};
     const type = rtype();
+  const ext = formato === "xlsx" ? "xlsx" : "pdf";
+    const nombre = "informe-" + type + "." + ext;
     if (type === "alertas") {
       url = "/api/reports/alertas";
       body = { start: start.value, end: end.value };
@@ -92,16 +112,13 @@
     } else {
       url = "/api/reports/confiabilidad";
     }
-    const data = await PG.action(btn, () => PG.api(url, { method: "POST", body }));
-    const dl = data.report && data.report.download_url;
+    await PG.download(url, { method: "POST", body: body, nombre: nombre, btn: btn, busy: "preparing_report" });
     if (msg) msg.textContent = PG.t ? PG.t("reports.ready") || "Listo" : "";
-    if (dl) window.location.href = dl;
-    else location.reload();
   }
 
   function fail(err) {
     if (!msg) return;
-  const bits = [PG.t && PG.t("errors.report_failed"), PG.t && PG.t("errors.report_failed_text")].filter(Boolean);
+    const bits = [PG.t && PG.t("errors.report_failed"), PG.t && PG.t("errors.report_failed_text")].filter(Boolean);
     msg.textContent = bits.join(" ") || err.message || "";
   }
 

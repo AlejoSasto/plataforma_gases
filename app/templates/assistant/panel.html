@@ -1,12 +1,31 @@
-<aside id="ask-panel" class="ask" hidden aria-labelledby="ask-title">
+<aside id="ask-panel" class="ask" hidden aria-labelledby="ask-title"
+     data-manual-link="{{ copy.ASK_MANUAL_LINK }}"
+     data-download-pdf="{{ copy.ASK_DOWNLOAD_PDF }}"
+     data-download-xlsx="{{ copy.ASK_DOWNLOAD_XLSX }}">
   <div class="ask__bar">
     <h2 id="ask-title">{{ copy.ASK }}</h2>
-    <button type="button" class="btn btn-icon" data-ask-close aria-label="{{ copy.ACTIONS.close }}">{{ icon("x-lg") }}</button>
+    <div class="ask__bar-actions">
+      <a class="btn btn-light border btn-sm" href="/preguntar" data-ask-expand>{{ copy.ASSISTANT_UI.expand }}</a>
+      <button type="button" class="btn btn-light border btn-sm" data-ask-new>{{ copy.ASSISTANT_UI.new_chat }}</button>
+      <button type="button" class="btn btn-icon" data-ask-close aria-label="{{ copy.ACTIONS.close }}">{{ icon("x-lg") }}</button>
+    </div>
   </div>
+  <p class="ask__status" id="ask-status" role="status" hidden></p>
+  <div id="ask-suggestions" class="ask__suggestions"></div>
   <div id="ask-log" class="ask__log" aria-live="polite"></div>
+  <p id="ask-mic-status" class="ask__mic-status" aria-live="polite" hidden
+     data-unsupported="{{ copy.ASK_MIC_UNSUPPORTED }}"
+     data-denied="{{ copy.ASK_MIC_DENIED }}"
+     data-listening="{{ copy.ASK_MIC_LISTENING }}"
+     data-nospeech="{{ copy.ASK_MIC_NOSPEECH }}"></p>
   <form id="ask-form" class="ask__form">
     <label class="sr-only" for="ask-input">{{ copy.ASK }}</label>
-    <textarea class="form-control" id="ask-input" rows="2" maxlength="2000" required></textarea>
-    <button class="btn btn-primary" type="submit" id="ask-send">{{ copy.ASK }}</button>
+    <textarea class="form-control ask__input" id="ask-input" rows="2" maxlength="2000"></textarea>
+    <p id="ask-char-count" class="form-text text-end" hidden></p>
+    <p class="ask__disclaimer">{{ copy.ASK_DISCLAIMER }}</p>
+    <div class="ask__actions">
+      <button type="button" class="btn btn-light border btn-icon ask__mic" id="ask-mic" aria-label="{{ copy.ASK_MIC }}" title="{{ copy.ASK_MIC }}" aria-pressed="false">{{ icon("mic") }}</button>
+      <button class="btn btn-primary ask__send" type="submit" id="ask-send" data-busy="thinking">{{ copy.ASK }}</button>
+    </div>
   </form>
 </aside>

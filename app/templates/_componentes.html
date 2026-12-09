@@ -39,8 +39,8 @@
   {% for k in ("normal", "vigilar", "actuar", "evacuar", "sin_datos") %}{{ status_dot(k) }}{% endfor %}
 </div>
 {{ status_banner(copy.banner_summary(0), "normal", copy.banner_sentence(level="normal"), "10:35") }}
-{{ status_banner(copy.banner_summary(2), "actuar", copy.banner_sentence(level="actuar", zone="Frente 3", gas="metano", minutes=8, n_attention=2), "10:35") }}
-{{ status_banner(copy.banner_summary(1), "evacuar", copy.banner_sentence(level="evacuar", zone="Frente 3", n_attention=1), "10:35") }}
+{{ status_banner(copy.banner_summary(2), "actuar", copy.banner_sentence(level="actuar", zone="Zona principal", gas="metano", minutes=8, n_attention=2), "10:35") }}
+{{ status_banner(copy.banner_summary(1), "evacuar", copy.banner_sentence(level="evacuar", zone="Zona principal", n_attention=1), "10:35") }}
 {{ status_legend() }}
 {% endcall %}
 

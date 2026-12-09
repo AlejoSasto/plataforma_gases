@@ -78,6 +78,19 @@ async def preguntar(request: Request, db: DbSession) -> JSONResponse:
     return JSONResponse(result)
 
 
+@router.get("/api/asistente/estado")
+def asistente_estado() -> JSONResponse:
+    from app.modules.assistant.providers import assistant_status
+
+    return JSONResponse({"status": assistant_status()})
+
+
+@router.get("/preguntar", response_class=HTMLResponse)
+def preguntar_page(request: Request, db: DbSession, user: CurrentUser) -> HTMLResponse:
+    ctx = template_context(user, title=copy.NAV["preguntar"], active_nav="preguntar")
+    return TEMPLATES.TemplateResponse(request, "assistant/page.html", ctx)
+
+
 @router.get("/api/asistente/sugerencias")
 def sugerencias(request: Request, db: DbSession) -> JSONResponse:
     user = _user(request, db)
@@ -201,8 +214,19 @@ def _render_md(body: str) -> str:
     return "\n".join(chunks)
 
 
+_HELP_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("group_start", ("que-es-vigia", "ingresar", "hoy")),
+    ("group_shift", ("avisos", "equipos-historial", "revisar-un-turno", "preguntar")),
+    ("group_reports", ("confiabilidad", "limites", "informes")),
+    ("group_admin", ("equipo-y-roles", "cargar-datos", "laboratorio")),
+    ("group_more", ("preguntas-frecuentes",)),
+)
+
+
 @router.get("/ayuda", response_class=HTMLResponse)
 def ayuda_indice(request: Request, user: CurrentUser, q: str = "") -> HTMLResponse:
+    from app.shared import copy
+
     role = canonical_role(next(iter(user.role_names), "operador"))
     index = get_index()
     pages = []
@@ -214,12 +238,30 @@ def ayuda_indice(request: Request, user: CurrentUser, q: str = "") -> HTMLRespon
             continue
         seen.add(section.slug)
         pages.append({"slug": section.slug, "title": section.title})
+    by_slug = {p["slug"]: p for p in pages}
+    grouped_slugs = {slug for _, slugs in _HELP_GROUPS for slug in slugs}
+    page_groups = []
+    for key, slugs in _HELP_GROUPS:
+        items = [by_slug[s] for s in slugs if s in by_slug]
+        if items:
+            page_groups.append({"key": key, "title": copy.HELP[key], "pages": items})
+    leftovers = [p for p in pages if p["slug"] not in grouped_slugs]
+    if leftovers:
+        page_groups.append(
+            {"key": "group_more", "title": copy.HELP["group_more"], "pages": leftovers}
+        )
     hits = search(q, role=role, limit=5) if q.strip() else []
-    ctx = template_context(user, title="Ayuda", active_nav="ayuda")
+    ctx = template_context(user, title=copy.NAV["ayuda"], active_nav="ayuda")
     return TEMPLATES.TemplateResponse(
         request,
         "ayuda/index.html",
-        {**ctx, "pages": pages, "query": q, "hits": hits},
+        {
+            **ctx,
+            "pages": pages,
+            "page_groups": page_groups,
+            "query": q,
+            "hits": hits,
+        },
     )
 
 

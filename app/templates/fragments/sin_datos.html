@@ -1,0 +1,17 @@
+<div class="modal-header">
+  <h2 class="modal-title fs-4" id="vg-modal-title">{{ copy.STALE_HELP.title }}</h2>
+  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ copy.ACTIONS.close }}"></button>
+</div>
+<div class="modal-body stack">
+  <ol class="mb-0">
+    <li>{{ copy.STALE_HELP.step1 }}</li>
+    <li>{{ copy.STALE_HELP.step2 }}</li>
+    <li>{{ copy.STALE_HELP.step3 }}</li>
+  </ol>
+</div>
+<div class="modal-footer">
+  {% if can(current_user, "data.upload") or can(current_user, "sensors.manage") %}
+  <a class="btn btn-primary" href="/datos/cargar">{{ copy.NAV.cargar }}</a>
+  {% endif %}
+  <button type="button" class="btn btn-light border" data-bs-dismiss="modal">{{ copy.ACTIONS.close }}</button>
+</div>

@@ -1,0 +1,15 @@
+<div class="modal-header">
+  <h2 class="modal-title fs-4" id="vg-modal-title">{{ copy.MODAL_UI.gas_info_title }}</h2>
+  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ copy.ACTIONS.close }}"></button>
+</div>
+<div class="modal-body stack">
+  <h3 class="h5">{{ info.title }}</h3>
+  <p>{{ info.text }}</p>
+  <dl class="mb-0">
+    <div><dt>{{ copy.MODAL_UI.unit_label }}</dt><dd>{{ info.unit }}</dd></div>
+    <div><dt>{{ copy.MODAL_UI.gas_limits }}</dt><dd class="text-body-secondary">{{ info.source }}</dd></div>
+  </dl>
+</div>
+<div class="modal-footer">
+  <button type="button" class="btn btn-primary" data-bs-dismiss="modal">{{ copy.ACTIONS.close }}</button>
+</div>

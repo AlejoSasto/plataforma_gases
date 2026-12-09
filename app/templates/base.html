@@ -6,19 +6,21 @@
   <title>{% block title %}{{ title or copy.BRAND }}{% endblock %} — {{ copy.BRAND }}</title>
   <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/static/fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/static/fonts/ibm-plex-sans-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/lora/lora-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
   <script src="/static/js/theme-init.js"></script>
   <link href="/static/vendor/bootstrap/5.3.9/css/bootstrap.min.css" rel="stylesheet">
-  <link href="/static/css/tokens.css" rel="stylesheet">
-  <link href="/static/css/vigia-bootstrap.css" rel="stylesheet">
+  <link href="/static/css/tokens.css?v=3ux-rail3" rel="stylesheet">
+  <link href="/static/css/vigia-bootstrap.css?v=3ux-btn3" rel="stylesheet">
   <link href="/static/css/base.css" rel="stylesheet">
-  <link href="/static/css/components.css" rel="stylesheet">
-  <link href="/static/css/layout.css" rel="stylesheet">
+  <link href="/static/css/components.css?v=3ux-kpi3" rel="stylesheet">
+  <link href="/static/css/layout.css?v=3ux-rail3" rel="stylesheet">
   <link href="/static/css/motion.css" rel="stylesheet">
+  <link href="/static/css/loading.css?v=3ux1" rel="stylesheet">
   {% block head %}{% endblock %}
 </head>
 <body data-page="{{ active_nav or '' }}" {% if current_user %}data-user="{{ current_user.id }}"{% endif %}>
 {% from "components/macros.html" import icon %}
+<div id="page-progress" class="page-progress" hidden aria-hidden="true"></div>
 <a class="skip-link" href="#contenido">{{ copy.NAV.saltar }}</a>
 {% if current_user and not sala %}
   {% set permissions = permissions if permissions is defined else [] %}
@@ -37,25 +39,42 @@
           <span>{{ copy.BRAND_SUB }}</span>
         </div>
       </a>
+      <div class="rail__nav">
       {% for group in nav_groups %}
-      <div class="rail__group">
-        <div class="rail__group-title">{{ copy.NAV_GROUP[group.key] }}</div>
-        {% for item in group["items"] %}
-        <a class="rail__link" href="{{ item.href }}" title="{{ copy.NAV[item.key] }}" {% if active_nav == item.key %}aria-current="page"{% endif %}>
-          {{ icon(item.icon) }}
-          <span class="rail__label">{{ copy.NAV[item.key] }}</span>
-          {% if item.key == "avisos" and badge.count %}
-          <span class="rail__count rail__count--{{ badge.level }}" aria-label="{{ badge.count }} {{ copy.NAV.avisos }}">{{ badge.count }}</span>
+      {% set gid = "rail-g-" ~ group.key %}
+      {% set group_keys = group["items"] | map(attribute="key") | list %}
+      {% set group_open = (active_nav in group_keys) if active_nav else loop.first %}
+      <div class="rail__group{% if not group_open %} is-collapsed{% endif %}" data-rail-group="{{ group.key }}">
+        <button type="button" class="rail__group-title" data-rail-toggle aria-expanded="{{ 'true' if group_open else 'false' }}" aria-controls="{{ gid }}">
+          <span>{{ copy.NAV_GROUP[group.key] }}</span>
+          {{ icon("chevron-down", 16) }}
+        </button>
+        <div class="rail__group-body" id="{{ gid }}" {% if not group_open %}hidden{% endif %}>
+          {% for item in group["items"] %}
+          {% if item.key == "preguntar" %}
+          <button type="button" class="rail__link" data-ask-open title="{{ copy.NAV[item.key] }}" {% if active_nav == item.key %}aria-current="page"{% endif %}>
+            {{ icon(item.icon) }}
+            <span class="rail__label">{{ copy.NAV[item.key] }}</span>
+          </button>
+          {% else %}
+          <a class="rail__link" href="{{ item.href }}" title="{{ copy.NAV[item.key] }}" {% if active_nav == item.key %}aria-current="page"{% endif %}>
+            {{ icon(item.icon) }}
+            <span class="rail__label">{{ copy.NAV[item.key] }}</span>
+            {% if item.key == "avisos" and badge.count %}
+            <span class="rail__count rail__count--{{ badge.level }}" aria-label="{{ badge.count }} {{ copy.NAV.avisos }}">{{ badge.count }}</span>
+            {% endif %}
+            {% if item.technical %}<span class="rail__tech">{{ copy.TECH_LABEL }}</span>{% endif %}
+          </a>
           {% endif %}
-          {% if item.technical %}<span class="rail__tech">{{ copy.TECH_LABEL }}</span>{% endif %}
-        </a>
-        {% endfor %}
+          {% endfor %}
+        </div>
       </div>
       {% endfor %}
+      </div>
       <div class="rail__foot">
         <a class="rail__link" href="/ayuda" title="{{ copy.NAV.ayuda }}" {% if active_nav == 'ayuda' %}aria-current="page"{% endif %}>{{ icon("ayuda") }} <span class="rail__label">{{ copy.NAV.ayuda }}</span></a>
         <a class="rail__link" href="/mi-cuenta" title="{{ copy.NAV.cuenta }}">{{ icon("cuenta") }} <span class="rail__label">{{ initials }} · {{ copy.NAV.cuenta }}</span></a>
-        <button class="rail__link" type="button" id="logout-btn">{{ icon("salir") }} <span class="rail__label">{{ copy.NAV.salir }}</span></button>
+        <button class="rail__link" type="button" data-logout aria-label="{{ copy.NAV.salir }}">{{ icon("salir") }} <span class="rail__label">{{ copy.NAV.salir }}</span></button>
       </div>
     </nav>
     <button class="rail-backdrop" type="button" id="rail-backdrop" aria-label="{{ copy.NAV.cerrar_menu }}"></button>
@@ -66,14 +85,12 @@
           {% block breadcrumbs %}<span aria-current="page">{{ title or copy.NAV.hoy }}</span>{% endblock %}
         </nav>
         <div class="topbar__live">
-          <span class="dot-live{% if fresh.state == 'late' %} dot-live--late{% elif fresh.state == 'stale' %} dot-live--stale{% endif %}" aria-hidden="true"></span>
-          <span>{{ fresh.label }}</span>
+          <span class="dot-live{% if fresh.state == 'late' %} dot-live--late{% elif fresh.state == 'stale' %} dot-live--stale{% elif fresh.state == 'historical' %} dot-live--historical{% endif %}" aria-hidden="true"></span>
+          <span>{{ fresh.short or fresh.label }}</span>
         </div>
         <div class="topbar__spacer"></div>
         {% block topbar_extra %}{% endblock %}
-        {% if assistant_on() %}
-        <button class="btn btn-icon" type="button" id="ask-open" data-ask-open aria-label="{{ copy.ASK }}">{{ icon("preguntar") }}</button>
-        {% endif %}
+        <button class="btn btn-light border btn-ask" type="button" id="ask-open" data-ask-open aria-label="{{ copy.ASK }}" title="{{ copy.ASK }} — {{ copy.ASK_SHORTCUT }}">{{ icon("preguntar") }}<span class="btn-ask__label">{{ copy.NAV.preguntar }}</span></button>
         {% if 'alerts.view' in permissions %}
         <a class="btn btn-icon st-{{ badge.level|status_key }}" href="/avisos" aria-label="{{ copy.NAV.avisos }}{% if badge.count %}: {{ badge.count }} {{ copy.OPEN_ALERTS|lower }}{% endif %}">
           {{ icon("avisos") }}
@@ -81,13 +98,18 @@
         </a>
         {% endif %}
         <a class="btn btn-icon" href="/ayuda" aria-label="{{ copy.NAV.ayuda }}">{{ icon("ayuda") }}</a>
+        <a class="topbar__profile" href="/mi-cuenta" title="{{ copy.NAV.cuenta }}" aria-label="{{ copy.NAV.cuenta }}">
+          <span class="avatar" aria-hidden="true">{{ initials }}</span>
+          <span class="d-none d-md-inline">{{ copy.NAV.cuenta }}</span>
+        </a>
       </header>
       {% if fresh.state == "stale" %}
-      <div class="freshness-banner" role="status">{{ fresh.label }}</div>
+      <div class="freshness-banner" role="status">{{ fresh.label }} <button type="button" class="btn btn-link btn-sm" data-modal="/fragmentos/sin-datos">{{ copy.HOW_TO }}</button></div>
       {% endif %}
       <main class="content" id="contenido">
         {% block content %}{% endblock %}
       </main>
+      <footer class="app-footer"><p class="mb-0">{{ copy.SUPPORT_NOTE }}</p></footer>
     </div>
   </div>
   <nav class="mobile-nav" aria-label="{{ copy.NAV.menu }}">
@@ -98,6 +120,7 @@
     {% if 'predictions.view' in permissions or 'status.view' in permissions %}
     <a href="/zonas" {% if active_nav == 'zonas' %}aria-current="page"{% endif %}>{{ icon("zonas") }}{{ copy.NAV.zonas }}</a>
     {% endif %}
+    <button type="button" data-ask-open {% if active_nav == 'preguntar' %}aria-current="page"{% endif %}>{{ icon("preguntar") }}{{ copy.NAV.preguntar }}</button>
     <button type="button" id="mobile-more" aria-label="{{ copy.NAV.mas }}">{{ icon("menu") }}{{ copy.NAV.mas }}</button>
   </nav>
   {% from "components/macros.html" import icon_tile %}
@@ -128,9 +151,12 @@
       </div>
     </div>
   </div>
-  {% if assistant_on() %}
   {% include "assistant/panel.html" %}
-  {% endif %}
+  <div class="modal fade" id="vg-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable modal-dialog-centered modal-fullscreen-sm-down">
+      <div class="modal-content" id="vg-modal-content"></div>
+    </div>
+  </div>
 {% elif sala %}
   <div class="sala">
     {% block sala %}{% endblock %}
@@ -141,17 +167,18 @@
   {% from "components/macros.html" import client_templates %}
   {{ client_templates() }}
   <script id="vigia-copy" type="application/json">{{ copy.client_strings() | tojson }}</script>
+  <script id="vigia-assistant-status" type="application/json">{{ {"status": assistant_status()} | tojson }}</script>
   <script id="vigia-tour" type="application/json">{{ {"operador": copy.TOUR.operador, "gerencia": copy.TOUR.gerencia, "analista": copy.TOUR.analista, "next": copy.TOUR.next, "done": copy.TOUR.done, "close": copy.ACTIONS.close} | tojson }}</script>
   <script src="/static/vendor/htmx.min.js"></script>
   <script src="/static/vendor/bootstrap/5.3.9/js/bootstrap.bundle.min.js"></script>
   <script src="/static/vendor/echarts.min.js"></script>
-  <script src="/static/js/app.js"></script>
+  <script src="/static/js/app.js?v=3ux1"></script>
+  <script src="/static/js/loading.js?v=3ux1"></script>
+  <script src="/static/js/modals.js?v=3ux1"></script>
   <script src="/static/js/motion.js"></script>
   <script src="/static/js/charts.js"></script>
   <script src="/static/js/tour.js"></script>
-  {% if assistant_on() %}
-  <script src="/static/js/assistant.js"></script>
-  {% endif %}
+  <script src="/static/js/assistant.js?v=3ux1"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

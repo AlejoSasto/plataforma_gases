@@ -27,7 +27,7 @@ INK = _paint(LIGHT["text"])
 ACCENT = _paint(LIGHT["accent"])
 MUTED = _paint(LIGHT["text-2"])
 LINE_COLOR = _paint(LIGHT["border"])
-HEADER_BG = _paint(LIGHT["surface-2"])
+HEADER_BG = _paint(BRAND_REPORT["brand_soft"])
 SOFT = _paint(LIGHT["surface-2"])
 EYE = _paint(CHART["neutral-2"])
 BRAND_WATER = _paint(BRAND_REPORT["water"])
@@ -79,11 +79,13 @@ def state_word(value: object) -> str:
 
 FONT = "Helvetica"
 FONT_BOLD = "Helvetica-Bold"
+FONT_DISPLAY = "Helvetica-Bold"
+FONT_KPI = "Helvetica-Bold"
 
 
 def _register_fonts() -> None:
     """Respaldo Helvetica si el TTF no se puede registrar."""
-    global FONT, FONT_BOLD
+    global FONT, FONT_BOLD, FONT_DISPLAY, FONT_KPI
     from pathlib import Path
 
     from reportlab.pdfbase import pdfmetrics
@@ -103,6 +105,30 @@ def _register_fonts() -> None:
         elif display.exists():
             pdfmetrics.registerFont(TTFont("PlexSansCondensed-SemiBold", str(display)))
             FONT_BOLD = "PlexSansCondensed-SemiBold"
+
+        lora = root / "Lora-Regular.ttf"
+        lora_bold = root / "Lora-Bold.ttf"
+        lora_semi = root / "Lora-SemiBold.ttf"
+        lora_italic = root / "Lora-Italic.ttf"
+        if lora.exists():
+            pdfmetrics.registerFont(TTFont("Lora", str(lora)))
+        if lora_bold.exists():
+            pdfmetrics.registerFont(TTFont("Lora-Bold", str(lora_bold)))
+        if lora_semi.exists():
+            pdfmetrics.registerFont(TTFont("Lora-SemiBold", str(lora_semi)))
+            FONT_DISPLAY = "Lora-SemiBold"
+        if lora_italic.exists():
+            pdfmetrics.registerFont(TTFont("Lora-Italic", str(lora_italic)))
+        if lora.exists():
+            pdfmetrics.registerFontFamily(
+                "Lora",
+                normal="Lora",
+                bold="Lora-Bold" if lora_bold.exists() else "Lora",
+                italic="Lora-Italic" if lora_italic.exists() else "Lora",
+                boldItalic="Lora-Bold" if lora_bold.exists() else "Lora",
+            )
+            if lora_bold.exists():
+                FONT_KPI = "Lora-Bold"
     except Exception:
         return
 
@@ -114,7 +140,7 @@ def styles() -> dict[str, ParagraphStyle]:
     return {
         "title": ParagraphStyle(
             "VigiaTitle",
-            fontName=FONT_BOLD,
+            fontName=FONT_DISPLAY,
             fontSize=18,
             leading=22,
             textColor=INK,
@@ -122,9 +148,9 @@ def styles() -> dict[str, ParagraphStyle]:
         ),
         "h2": ParagraphStyle(
             "VigiaH2",
-            fontName=FONT_BOLD,
-            fontSize=12,
-            leading=15,
+            fontName=FONT_DISPLAY,
+            fontSize=14,
+            leading=17,
             textColor=ACCENT,
             spaceBefore=12,
             spaceAfter=6,
@@ -145,9 +171,9 @@ def styles() -> dict[str, ParagraphStyle]:
         ),
         "kpi": ParagraphStyle(
             "VigiaKpi",
-            fontName=FONT_BOLD,
-            fontSize=14,
-            leading=18,
+            fontName=FONT_KPI,
+            fontSize=20,
+            leading=24,
             alignment=1,
             textColor=INK,
         ),
@@ -315,6 +341,9 @@ def bars(
     chart.valueAxis.labels.fontName = FONT
     chart.valueAxis.labels.fontSize = 7
     chart.valueAxis.labels.fillColor = MUTED
+    if unit in {"Avisos", "Lecturas"}:
+        chart.valueAxis.valueStep = 1
+        chart.valueAxis.labelTextFormat = "%d"
     chart.valueAxis.visibleGrid = 1
     chart.valueAxis.gridStrokeColor = LINE_COLOR
     chart.barWidth = min(22, chart.width / max(len(labels) * 2, 1))

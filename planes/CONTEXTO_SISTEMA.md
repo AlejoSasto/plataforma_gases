@@ -1,8 +1,8 @@
 # Contexto del sistema — Vigía (gases en la mina)
 
-> **Documento canónico de contexto.** Describe el **estado real del código** (auditoría 2026-11-02). El mapa de ejecución es [`00_INDICE_Y_ROADMAP.md`](00_INDICE_Y_ROADMAP.md). El paquete **14–22** es el destino del jurado + identidad visual; gana a los planes 04, 05, 07, 11, 12 y 13 cuando haya conflicto. Ante duda: **código = qué hay hoy**.
+> **Documento canónico de contexto.** Describe el **estado real del código** (auditoría actualizada 2026-12-09). El mapa de ejecución es [`00_INDICE_Y_ROADMAP.md`](00_INDICE_Y_ROADMAP.md). El paquete **14–22** es el destino del jurado; la identidad visual vigente es **UX v3 «Bosque andino»** en [`docs/planes-ux/planes-version-3-ux-ui/`](../docs/planes-ux/planes-version-3-ux-ui/00_INDICE_Y_DIAGNOSTICO.md) (reemplaza el refinamiento v2 Páramo cuando haya conflicto de UI). Ante duda: **código = qué hay hoy**.
 
-**Qué cubre:** propósito, planes, stack, arquitectura, datos de campo, notebooks, modelo de datos v2, RBAC y credenciales, flujos (auth / ETL / ML / alertas / reportes), mapa HTTP, UX Vigía, env, arranque, tests, migraciones y pendientes.
+**Qué cubre:** propósito, planes, stack, arquitectura, datos de campo, notebooks, modelo de datos v2, RBAC y credenciales, flujos (auth / ETL / ML / alertas / reportes / asistente), mapa HTTP, UX Vigía v3, env, arranque, tests, migraciones y pendientes.
 
 **Qué no cubre (a propósito):** marco teórico de la tesis, dumps de notebooks, artefactos MLflow (`mlruns/`), secretos reales de `.env`, ni el código línea a línea.
 
@@ -14,22 +14,23 @@
 | Versión app | `0.1.0` (`app/main.py`, título FastAPI `Vigía`) |
 | Runtime | Python 3.11+ |
 | Base de datos | `proyecto_gases` (Compose: host `5433`); tests: `proyecto_gases_test` |
-| Alembic head | `e3f4a5b6c7d8` |
-| Actualizado | 2026-12-09 (Plan 27 v2: Bootstrap + paleta Páramo + IBM Plex) |
+| Alembic head | `f4a5b6c7d8e9` (limpia `sites.name` nan + `instruments.display_name`) |
+| Identidad visual | **Bosque andino** v3: acento `#1F5A3D`, Lora títulos + IBM Plex UI/cifras, radio máx. 4 px |
+| Actualizado | 2026-12-09 (UX v3 planes **01–08** cerrados en código y guardias; E2E desborde/a11y con `E2E_BASE_URL`) |
 
 ### Índice rápido
 
 | § | Tema |
 |---|------|
-| 1–3 | Propósito, planes, stack |
-| 4 | Estructura del repo y módulos |
+| 1–3 | Propósito, planes (incl. UX v3), stack |
+| 4 | Estructura del repo y módulos (+ shared v3, assistant, tablero) |
 | 5 | Datasets, catálogo de gases, notebooks |
-| 6–7 | Modelo de datos, roles y permisos |
+| 6–7 | Modelo de datos (instruments.display_name), roles y permisos |
 | 8 | Flujos (auth, ETL, Model Zoo, inferencia, alertas, reportes) |
-| 9–10 | Rutas HTTP y UX |
-| 11–12 | Env y arranque local |
-| 13–14 | Reglas de trabajo y pendiente |
-| 15 | Tests, migraciones, artefactos legado |
+| 9–10 | Rutas HTTP (tablero, preguntar, fragmentos) y UX Bosque andino |
+| 11–12 | Env (asistente) y arranque local |
+| 13–14 | Reglas de trabajo y pendiente residual (E2E opcional) |
+| 15 | Tests, migraciones (`f4a5b6c7d8e9`), artefactos legado |
 
 ---
 
@@ -44,7 +45,7 @@ Sistema web para:
 5. **Mostrar** el estado por equipo y gas, el turno revisado y la confiabilidad con su fuente.
 6. **Exportar** la evidencia de la corrida desde la base.
 
-No es un microservicio. El asistente de Preguntar (Plan 26) es opcional y viene apagado (`ASSISTANT_PROVIDER=off`): no inventa cifras y no escribe en la base, salvo el informe que pide el módulo de reportes. El zoo vigente está en `ml_core/forecasting/`. Lo retirado (entrenamiento tabular y de secuencias anterior) está en `legacy/`.
+No es un microservicio. El asistente de Preguntar (Plan 26 + UX v3 plan 07) **siempre es visible** en menú, topbar y barra móvil (`/preguntar` + panel); si `ASSISTANT_PROVIDER=off` o falta clave Gemini, la UI muestra estado (`apagado` / `sin_clave`) y el buscador del manual sigue disponible. No inventa cifras y no escribe en la base, salvo el informe que pide el módulo de reportes. El zoo vigente está en `ml_core/forecasting/`. Lo retirado (entrenamiento tabular y de secuencias anterior) está en `legacy/`.
 
 ---
 
@@ -78,12 +79,13 @@ No es un microservicio. El asistente de Preguntar (Plan 26) es opcional y viene 
 | Login / CSP (tramo Plan 10) | seguridad UI | ✅ POST `/ingresar`, strip query, CSRF ASGI, recursos locales |
 | **23** Auditoría / ajustes tesis | científico + UI | 🔄 F7 parcialmente ✅ (`reference_time`, E2E charts); faltan F5→F1→F2→F3→F8→F4/F6 |
 | **25** Plataforma con datos reales | equipos, decreto, benchmark | 🔄 F0–F7 y F6 en código; F10 E2E de gráficas bloqueado por Playwright |
-| **26** Asistente conversacional | Preguntar | 🔄 Herramientas, manual, PDF y suite en verde. Gemini y capturas reales pendientes |
-| **27** Rediseño UX v2 | OE4 interfaz | 🔄 Bootstrap 5.3 + tema Páramo + IBM Plex + BI icons + motion/3D. Inventario 27.7 de pantallas migrado (copy + componentes). Faltan axe completo, barrido e2e por rol y SUS (plan 08 B–E) |
+| **26** Asistente conversacional | Preguntar | ✅ Backend completo; UI v3: siempre visible + `/preguntar` + `assistant_status()` + conversación (markdown seguro, persistencia, Pensando…) |
+| **27** Rediseño UX v2 | OE4 interfaz | ✅ Base Bootstrap 5.3 + vendor local. **Supersedido en identidad por UX v3** (abajo) |
+| **UX v3** Bosque andino | OE4 interfaz | ✅ Paquete `docs/planes-ux/planes-version-3-ux-ui/` **01–08** (B1–B14, bosque + Lora, modales/loading, pantallas, tablero, informes, asistente, responsive/a11y/cierre). Índice en `00_INDICE_Y_DIAGNOSTICO.md` |
 | 09 Despliegue GCP | F8 | ⬜ edge-first pendiente |
 | 10 Hardening (resto) | F9 | ⬜ k6, pip-audit, HSTS prod, backups |
 
-Mapa y orden con compuertas: [`00_INDICE_Y_ROADMAP.md`](00_INDICE_Y_ROADMAP.md). `PLAN_EJECUCION_03_INGESTA_ETL.md` es playbook histórico del Plan 03.
+Mapa y orden con compuertas: [`00_INDICE_Y_ROADMAP.md`](00_INDICE_Y_ROADMAP.md). UI v3: [`docs/planes-ux/planes-version-3-ux-ui/00_INDICE_Y_DIAGNOSTICO.md`](../docs/planes-ux/planes-version-3-ux-ui/00_INDICE_Y_DIAGNOSTICO.md). `PLAN_EJECUCION_03_INGESTA_ETL.md` es playbook histórico del Plan 03.
 
 ---
 
@@ -93,17 +95,18 @@ Mapa y orden con compuertas: [`00_INDICE_Y_ROADMAP.md`](00_INDICE_Y_ROADMAP.md).
 |------|------------|--------|
 | API / web | FastAPI `0.1.0`, Uvicorn, Gunicorn | `app/main.py`; Gunicorn en Docker (no recarga Python montado) |
 | Validación | Pydantic v2, pydantic-settings | Config vía env (`.env` + `app/core/config.py`) |
-| ORM / migraciones | SQLAlchemy 2, Alembic | Head: `c1d2e3f4a5b6`. Nunca `create_all` |
+| ORM / migraciones | SQLAlchemy 2, Alembic | Head: `f4a5b6c7d8e9`. Nunca `create_all` |
 | DB | PostgreSQL 15 | Host `5433` → `5432`; DEV `proyecto_gases`, TEST `proyecto_gases_test` |
 | Auth | JWT + bcrypt + CSRF ASGI | Cookies HttpOnly; form POST `/ingresar` + JSON `/auth/login` |
-| Frontend | Jinja2 + **Bootstrap 5.3.9** (local) + tema `vigia-bootstrap.css` + **IBM Plex Sans / Condensed / Mono** + Bootstrap Icons + ECharts 5 + Three.js (corte mina) + htmx | **Sin CDN**; vendor en `app/static/vendor/` |
-| Estilos | `tokens.css` (fuente Vigía) + `base` / `layout` / `components` | Color fuerte solo para estado de gases |
-| Marca / mockups | `mockups/vigia-design-kit/`, `app/static/img/*.svg`, `app/static/brand/` | Planes 21–22 |
-| ETL | pandas, openpyxl | Inbox + upload API + scripts CSV |
+| Frontend | Jinja2 + **Bootstrap 5.3.9** (local) + tema `vigia-bootstrap.css` + **Lora** (títulos) + **IBM Plex Sans / Mono** (UI y cifras) + Bootstrap Icons + ECharts 5 + Three.js + htmx | **Sin CDN**; vendor en `app/static/vendor/`; CSP `script-src 'self'` (sin `hx-vals='js:…'`) |
+| Estilos | `tokens.css` (Bosque andino) + `base` / `layout` / `components` / `loading.css` | Acento `--c-bosque` `#1F5A3D`; radio máx. 4 px; color de estado solo para gases |
+| Marca / mockups | `mockups/vigia-design-kit/`, `app/static/img/*.svg` (incl. `curvas-nivel.svg`), `app/static/brand/` | Planes 21–22 + recurso topográfico v3 |
+| ETL | pandas, openpyxl | Inbox + upload API + scripts CSV; `clean_text` / nombres de zona sin `nan` |
 | Jobs | APScheduler | Inbox ETL e inferencia (mismo proceso) |
 | ML | scikit-learn, XGBoost, **PyTorch**, MLflow `<3` | Zoo Plan 17 en `ml_core/forecasting/` |
-| Reportes | ReportLab (PDF), openpyxl (Excel) | `storage/reports/` |
-| Tests | pytest, httpx, Playwright (E2E) | DB de test aislada; `scripts/verify.py` |
+| Reportes | ReportLab (PDF, TTF Lora + Plex), openpyxl (Excel) | `storage/reports/`; UX v3 plan 06: Lora, «De un vistazo», hoja Datos |
+| Asistente | Gemini / Ollama / off | UI siempre montada; `assistant_status()` → `listo` \| `sin_clave` \| `apagado` \| `sin_conexion` |
+| Tests | pytest, httpx, Playwright (E2E) | DB de test aislada; `scripts/verify.py`; guards v3 (`test_tokens_guard`, `test_ayuda_slugs`, `test_tablero`) |
 
 Dependencias: `requirements.txt` (no hay `pyproject.toml` ni `pytest.ini`). Torch en Linux/Docker: CPU (`pip install torch --index-url https://download.pytorch.org/whl/cpu`). En Windows el `requirements` instala `torch` de PyPI.
 
@@ -116,21 +119,23 @@ plataforma-gases/
 ├── app/
 │   ├── main.py                 # App, routers, schedulers, /health
 │   ├── core/                   # config, database, security, csrf, passwords, rate_limit, logging
-│   ├── shared/                 # copy, design_tokens, access, dependencies, gas_catalog, templating
-│   ├── modules/                # dominios (ver §6–§7); ingestion/pipeline E1–E6; forecasting/
-│   ├── templates/              # Jinja2 (base, auth, dashboard, alerts, laboratorio, …)
-│   └── static/                 # css/, fonts/, icons/sprite.svg, img/*.svg, brand/, vendor/, js/
+│   ├── shared/                 # copy, design_tokens, access, dependencies, gas_catalog,
+│   │                           # templating, help_links, params, freshness, formatting, navigation
+│   ├── modules/                # dominios (ver §6–§7); forecasting/; assistant/
+│   ├── templates/              # Jinja2 (base, auth, dashboard, alerts, assistant, laboratorio, …)
+│   └── static/                 # css/ (tokens, loading…), fonts/ (lora/, plex), img/ (curvas-nivel.svg),
+│                               # vendor/, js/ (app, loading, modals, charts, assistant, mine3d…)
 ├── ml_core/                    # forecasting/, validation/, domain/, features/, models/ (legado tabular)
-├── migrations/versions/        # cadena Alembic (head c1d2e3f4a5b6)
+├── migrations/versions/        # cadena Alembic (head f4a5b6c7d8e9)
 ├── scripts/                    # seed, verify, diagnose, load, train, purge_synthetic, …
 ├── tests/                      # unit, integration, guards, ui, e2e, perf
 ├── mockups/vigia-design-kit/   # tokens, mockups HTML, screenshots, tools (Planes 21–22)
 ├── notebooks/                  # investigación (no runtime) — ver §5.4
 ├── data/                       # raw/, processed/, inbox/
-├── docs/                       # g0_visto_director, ux/, marca/, etl/
+├── docs/                       # g0, ux/, planes-ux/planes-version-3-ux-ui/, marca/, etl/, manual/
 ├── storage/                    # reports/, outbox/ (gitignored)
 ├── docker/                     # Dockerfile.app, mlflow, worker (placeholder)
-├── planes/                     # 00, CONTEXTO, 01–22, BITACORA
+├── planes/                     # 00, CONTEXTO, 01–26, BITACORA
 ├── .github/workflows/          # verify.yml (Plan 20)
 ├── docker-compose.yml          # db:5433, mlflow:5000, app:8000
 ├── alembic.ini
@@ -138,7 +143,7 @@ plataforma-gases/
 └── .env.example
 ```
 
-`mlruns/` es local/gitignored. `templates/home.html` es legado; el home operativo es `dashboard/hoy.html`.
+`mlruns/` es local/gitignored. `templates/home.html` es legado; el home operativo es `dashboard/hoy.html`. Planes UX v3: `docs/planes-ux/planes-version-3-ux-ui/` (fuentes Lora y `recursos/curvas-nivel.svg` ya copiados a `app/static/`).
 
 ### Convención por módulo
 
@@ -164,7 +169,8 @@ Plantilla objetivo en `app/modules/<nombre>/`:
 | `alerts` | sí | sí | — | sí | `router.py` + `rules.py` + `recommendations.py` |
 | `stakeholders` | sí | sí | — | sí | `router.py` + `notifier.py` |
 | `reports` | sí | sí | — | sí | `router.py` + `generator.py` |
-| `dashboard` | — | — | — | sí | `ui_router.py` + `api_router.py` + `nav.py` |
+| `dashboard` | — | — | — | sí | `ui_router.py` + `api_router.py` + `nav.py` + `tablero_service.py` |
+| `assistant` | sí (turns) | sí | — | sí | `router.py` + providers Gemini/Ollama + manual_index + tools |
 | `audit` | sí | — | — | sí | `router.py` |
 
 ### Mapa de dependencias
@@ -178,10 +184,23 @@ core (config, db, security)
   │           └── forecasting
   │                 └── alerts
   │                       └── stakeholders (notificaciones)
-  ├── dashboard     (consume todo; UI + APIs de polling)
+  ├── dashboard     (consume todo; UI + APIs de polling + tablero)
   ├── reports       (alerts, ML, visibilidad stakeholders)
+  ├── assistant     (herramientas sobre módulos; no inventa cifras)
   └── audit         (transversal)
 ```
+
+### Shared relevantes (UX v3)
+
+| Módulo | Rol |
+|--------|-----|
+| `app/shared/copy.py` | Única fuente de texto visible (y `client_strings()` → `window.VIGIA_COPY`) |
+| `app/shared/help_links.py` | Mapa pantalla → slug del manual; `help_url(screen, role)` |
+| `app/shared/params.py` | `OptionalInt` (query vacío → `None`; evita 422 en filtros) |
+| `app/shared/freshness.py` | `humanize_age`, estados `fresh` / `late` / `stale` / **`historical`** (>7 días) |
+| `app/shared/formatting.py` | `nombre_zona`, `nombre_equipo`, fechas/números |
+| `app/shared/gas_catalog.py` | `clean_text`, `normalize_site_name` (nunca persiste `"nan"`) |
+| `app/shared/navigation.py` | Cinta: Hoy, Avisos, Zonas, **Preguntar**, **Tablero**, Historial→tablero, … |
 
 ---
 
@@ -210,7 +229,7 @@ Esquema canónico de 15 columnas: `ml_core/columns.py` (`Leyendo`, `Gas`, `Senso
 
 ### Datos reales (consolidado)
 
-~**13.894 filas**, **50 sensores**, **6 gases**. Rango: **2023-03-31** → **2025-12-11**. La columna `Sitio` en los CSV suele ir vacía (el ETL crea “Sin sitio asignado”).
+~**13.894 filas**, **50 sensores**, **6 gases**. Rango: **2023-03-31** → **2025-12-11**. La columna `Sitio` en los CSV suele ir vacía: el ETL usa `clean_text` / `normalize_site_name` y crea **«Zona principal»** / «Zona N» (ya no `"nan"` ni `SIN_SITIO`). Migración `f4a5b6c7d8e9` limpia nombres basura ya guardados. Con datos históricos (>7 días desde la última lectura) la UI entra en modo **`historical`** («Datos hasta …») en lugar de minutos crudos.
 
 | Mes | Filas | Notas |
 |-----|------:|-------|
@@ -242,7 +261,7 @@ python scripts/load_processed_dataset.py --consolidado
 
 ### Catálogo de gases (`app/shared/gas_catalog.py`)
 
-Códigos: `CH4`, `CO`, `H2S`, `CO2`, `O2`, `NO2`, `UNKNOWN`. Alias: `LEL(CH4)`/`LEL`/`Gas combustible`/`METANO` → CH4; se limpia prefijo `Sensor SN:`; `SIN_SITIO` → “Sin sitio asignado”. Labels UI: Metano (CH₄), etc. Prioridad thesis: `thesis_priority_gases()` → CH4, CO, H2S.
+Códigos: `CH4`, `CO`, `H2S`, `CO2`, `O2`, `NO2`, `UNKNOWN`. Alias: `LEL(CH4)`/`LEL`/`Gas combustible`/`METANO` → CH4; se limpia prefijo `Sensor SN:`; vacío/`nan`/`null` → «Zona principal». Labels UI: Metano (CH₄), etc. Prioridad thesis: `thesis_priority_gases()` → CH4, CO, H2S.
 
 El CSV canónico tiene 15 columnas (`ml_core/columns.py`). En PostgreSQL **no** se persisten `Descripción`, `Número de Periodo`, `Factor de Respuesta` ni `Factor`; sí `leyendo`, `unidad`, `stel_max`, `twa_max`, `alarma`, `temperatura`, `tiempo_inicio/fin`, `is_synthetic`, `source_file`.
 
@@ -330,8 +349,9 @@ reports · audit_log
 
 | Tabla | Campos clave | Relaciones |
 |-------|--------------|------------|
-| `sites` | name (unique), description | 1:N sensors |
-| `sensors` | site_id, code, gas_type, unit, display_name, kind, location_note, is_active; UQ (code, gas_type) | N:1 site |
+| `sites` | name (unique), description | 1:N sensors; nombres legibles (no `nan`) |
+| `instruments` | serial (unique), **display_name**, model, site_id, first/last_seen | 1:N sensors |
+| `sensors` | site_id, code, gas_type, unit, display_name, kind, location_note, is_active, instrument_id; UQ (code, gas_type) | N:1 site / instrument |
 | `etl_runs` | status, rows_ingested/rejected, source_files, log, triggered_by_user_id | 1:N readings, steps |
 | `etl_run_steps` | etl_run_id, step E1–E6, rows_in/out/rejected, duration_ms, details | N:1 etl_run |
 | `gas_readings` | sensor_id, leyendo, value_canonical, unit_canonical, quality_status, tiempo_inicio; UQ (sensor_id, tiempo_inicio); CHECK is_synthetic=false | N:1 sensor, etl_run |
@@ -673,6 +693,8 @@ Tipos: `alertas_periodo`, `desempeno_modelo`, `resumen_ejecutivo`, `comparativa_
 
 - Generación PDF/Excel → archivo en `REPORTS_DIR` + fila en `reports`.
 - API: `POST /api/reports/alertas|ejecutivo|modelo/{id}|comparativa`; `GET /api/reports/{id}/download`.
+- UI `/informes`: radios `name="tipo"` y fechas `desde`/`hasta` **dentro** de `#report-form`; previa por htmx **sin** `hx-vals='js:…'` (CSP). Periodo por defecto 30 días; «Descargar PDF» se habilita tras previa con datos.
+- Tokens PDF/Excel: `design_tokens.BRAND_REPORT` (`brand` bosque `#1F5A3D`). Portada Lora + «De un vistazo» + Excel hoja Datos (UX v3 plan 06).
 - Interesado: restringido a alertas/suscripciones visibles.
 - Auditoría: `report.generate`.
 
@@ -700,28 +722,44 @@ Las rutas inglesas (`/alerts`, `/sites`, `/ml/models`, `/login`, …) hacen **30
 
 | Ruta | Permiso típico | Notas |
 |------|----------------|-------|
-| `/` | autenticado | **Hoy** (`dashboard/hoy.html`) |
+| `/` | autenticado | **Hoy** (`dashboard/hoy.html` + cabecera con curvas de nivel) |
 | `/fragmentos/hoy` | autenticado | Fragmento htmx |
-| `/avisos`, `/avisos/{id}` | `alerts.view` | Lista / detalle |
+| `/fragmentos/zona/{id}` | autenticado | Detalle de zona en Hoy |
+| `/fragmentos/informes/previa` | `reports.export` | Vista previa (sin `hx-vals` js; incluye `#report-form`) |
+| `/fragmentos/sin-datos` | autenticado | Modal M6 «¿Qué hago si no llegan datos?» |
+| `/avisos`, `/avisos/{id}` | `alerts.view` | Lista / detalle; `site_id=` vacío → 200 |
 | `/zonas`, `/zonas/{id}`, `/sensores/{id}` | status/history | Sitios y sensores |
-| `/historial` | history | Series / pasado |
-| `/informes` | `reports.export` | Generar PDF/Excel |
+| `/tablero` | status/history/pred | **Tablero** con filtros; KPIs relativos a última lectura |
+| `/historial` | history | **301** → `/tablero?vista=historial` |
+| `/informes` | `reports.export` | Generar PDF/Excel; PDF se habilita al cargar previa |
+| `/preguntar` | status.view | Página completa del asistente |
 | `/confiabilidad` | reliability/audit | Frases “de cada 10” |
-| `/resumen` | gerencia | Panel ejecutivo |
+| `/resumen` | gerencia | Panel ejecutivo (KPI `row-cols` responsivos) |
 | `/datos/cargar`, `/datos/calidad` | data.* | Ingesta y calidad |
 | `/ajustes/limites` | `thresholds.manage` | Umbrales |
 | `/laboratorio`, `/laboratorio/*` | `models.train` | Área técnica |
 | `/equipo`, `/roles` | users/roles.manage | Personas y roles |
 | `/contactos` | `stakeholders.manage` | Interesados |
 | `/bitacora` | `audit.view` | Auditoría |
-| `/mi-cuenta`, `POST …/contrasena` | autenticado | Perfil |
+| `/mi-cuenta`, `POST …/contrasena` | autenticado | Perfil; toast/status al guardar |
+| `/ayuda`, `/ayuda/{slug}` | autenticado | Manual; slugs vía `help_links.HELP_SLUG` |
 | `/pantallas`, `/sala` | kiosk | Dispositivos y sala |
 | `/_componentes` | solo `ENVIRONMENT=local` | Catálogo de macros |
 | `/403` | — | Sin acceso |
 
 ### Dashboard API (polling)
 
-Prefijo `/dashboard/api`: `semaforo`, `forecast-by-gas`, `series/{sensor_id}`, `alertas-activas`, `sites`, `executive`, `ingeniero`.
+Prefijo `/dashboard/api`: `semaforo`, `forecast-by-gas`, `series/{sensor_id}`, `alertas-activas`, `sites`, `executive`, `ingeniero`, **`tablero/kpis`**.
+
+### Asistente API
+
+| Método | Ruta | Notas |
+|--------|------|-------|
+| GET | `/api/asistente/estado` | `{status}` sin exponer clave |
+| GET | `/api/asistente/sugerencias` | Por rol |
+| POST | `/api/asistente` | Pregunta; body opcional `contexto` |
+| POST | `/api/asistente/{id}/valoracion` | 👍/👎 |
+| GET | `/api/asistente/graficos/{id}` | Payload ECharts |
 
 ### APIs REST (detalle)
 
@@ -755,48 +793,53 @@ Otros: `GET /health` (sin auth), `GET /_demo/not-found` (demo del handler, Plan 
 
 ---
 
-## 10. UX / UI — Vigía
+## 10. UX / UI — Vigía (v3 «Bosque andino»)
 
-Fuente de verdad visual: [`21_SISTEMA_DE_DISENO_VIGIA.md`](21_SISTEMA_DE_DISENO_VIGIA.md), mockups en `mockups/vigia-design-kit/`, tokens en `app/static/css/tokens.css`. Reglas Cursor: `.cursor/rules/vigia-*.mdc`.
+Fuente de verdad visual vigente: [`docs/planes-ux/planes-version-3-ux-ui/`](../docs/planes-ux/planes-version-3-ux-ui/00_INDICE_Y_DIAGNOSTICO.md). Histórico de diseño Páramo: [`21_SISTEMA_DE_DISENO_VIGIA.md`](21_SISTEMA_DE_DISENO_VIGIA.md), mockups en `mockups/vigia-design-kit/`. Tokens: `app/static/css/tokens.css`. Reglas Cursor: `.cursor/rules/vigia-*.mdc`.
 
-### Identidad
+### Identidad v3
 
 | Elemento | Valor |
 |----------|--------|
 | Marca | **Vigía** · «Gases en la mina» |
-| Fondo | Niebla `#F4F6F8`, superficies blancas |
-| Texto | Carbón `#14191F` |
-| Acción | Cobalto `#2B45B0` |
-| Tipografía UI | **IBM Plex Sans**; títulos y cifras en **IBM Plex Sans Condensed**; Laboratorio en **IBM Plex Mono** |
-| Paleta | «Páramo»: acento agua `#0E5A6B`; estados de gas sin cambio de lógica |
-| Componentes | Bootstrap 5.3 tematizado; toasts/modales; `PG.action` / `PG.toast` |
-| Tipografía técnica | **IBM Plex Mono** solo Laboratorio / Calidad |
-| Estados | Normal / Vigilar / Actuar ya / Evacuar / Sin datos — color + ícono propio + palabra |
-| Sala | `data-theme="sala"`, escala ×1,35. Modo noche: `data-theme="noche"` sin agrandar la letra |
-| Recursos | Fuentes, `sprite.svg`, ECharts, htmx en `app/static/` — **sin CDN** |
-| Ilustraciones | `app/templates/illustrations/*.svg` en línea (galería, sensor, errores, bienvenida) |
+| Fondo | Niebla `#F3F6F4`, superficies blancas |
+| Texto | Roca `#132420` / liquen `#3F524C` |
+| Acción (acento) | **Bosque** `#1F5A3D` (hover `#174630`, press `#123A27`, soft `#E4EFE8`) |
+| Datos / series | Agua `#0E5A6B` y `--data-1`…`--data-6` (no se usan como botón principal) |
+| Tipografía títulos | **Lora** 400–700 (+ itálica) — `app/static/fonts/lora/` |
+| Tipografía UI / cifras | **IBM Plex Sans** con `tabular-nums`; Mono solo seriales / Laboratorio |
+| Radios | Máximo **4 px** (`--r-ctrl`, `--r-panel`, `--r-chip`); `50%` solo dots/avatares |
+| Decoración | **Curvas de nivel** (`curvas-nivel.svg`, `currentColor`) en login, cabecera Hoy, errores y (pendiente) portada PDF |
+| Componentes | Bootstrap 5.3 tematizado; `PG.busy` / `PG.toast` / `PG.action`; `#page-progress`; `#vg-modal` |
+| Estados de gas | Sin cambio: Normal / Vigilar / Actuar ya / Evacuar / Sin datos — color + ícono + palabra; **nunca** reutilizar `--c-bosque` en chips de estado |
+| Sala / noche | Acento oscuro `#7FC8A0`; `data-theme="sala"` / `noche` |
+| Recursos | Todo local — **sin CDN**; CSP sin `unsafe-eval` |
 
 ### Cascarón
 
-- Riel blanco 248 px. Grupos: El turno / Informes / Datos y ajustes / Administración. Ayuda, Mi cuenta y Salir van en el pie para todos los roles. El menú sale de `app/shared/navigation.py`.
-- Topbar 56 px: migas, frescura de datos (al día / con retraso / viejos), Preguntar, avisos y ayuda.
-- Contenido máx. 1360 px. Tableta (640–1099 px): riel de íconos. Móvil (&lt; 640 px): barra inferior Hoy, Avisos, Zonas, Más.
-- Macros: `templates/components/macros.html`. Gráficos solo `app/static/js/charts.js` (renderer SVG).
-- Textos operativos: `app/shared/copy.py`. Laboratorio = única zona con jerga técnica.
+- Riel blanco 248 px. Grupos: El turno / Informes / Datos y ajustes / Administración. Pie: Ayuda, Mi cuenta, Salir. Menú: `app/shared/navigation.py`.
+- Topbar 56 px: migas, frescura **corta** (`fresh.short`: «Datos hasta …» / «hace N h»), botón **Preguntar** (icono + texto en escritorio), avisos, ayuda. Franja larga solo si `stale` (abre modal sin-datos).
+- Contenido máx. `--page-max` 1320 px. Pie global con `SUPPORT_NOTE` (una sola vez).
+- Móvil: barra inferior **Hoy · Avisos · Zonas · Preguntar · Más**.
+- Macros: `templates/components/macros.html` (`page_header` usa `help_url`, no slugs inventados).
+- Carga: `loading.js` + `loading.css`. Modales: `modals.js` + `data-modal="…"`.
+- Textos: solo `copy.py`. Laboratorio = única zona con jerga técnica.
 
-### Inventario de pantallas (Plan 18 + Vigía)
+### Inventario de pantallas (Plan 18 + UX v3)
 
 | # | Pantalla | Ruta | Notas |
 |---|----------|------|-------|
-| P1 | Ingresar | `/ingresar` | Dos columnas + `login-hero.svg` |
-| P2 | Hoy | `/` | Franja de estado + zonas + avisos; *corte de mina pendiente de datos* |
-| P3 | Avisos | `/avisos` | Pestañas + filtros |
-| P4 | Detalle aviso | `/avisos/{id}` | Lecturas, por qué, qué hacer |
-| P5 | Zonas / sensores | `/zonas`, `/sensores/{id}` | |
-| P6 | Historial | `/historial` | |
-| P7 | Informes | `/informes` | |
+| P1 | Ingresar | `/ingresar` | Dos columnas + curvas de nivel + ojo de contraseña |
+| P2 | Hoy | `/` | Cabecera topo + avisos + 3D/lista (máx. 12 tarjetas) |
+| P3 | Avisos | `/avisos` | Pestañas + filtros; `site_id` vacío OK |
+| P4 | Detalle aviso | `/avisos/{id}` | Cifras enriquecidas; gráfico sin relleno 0.0 |
+| P5 | Zonas / sensores | `/zonas`, `/sensores/{id}` | Nombres vía `nombre_zona` / `nombre_equipo` |
+| P6 | Tablero | `/tablero` | Filtros + KPIs (series/calor pendientes plan 05) |
+| P6b | Historial | `/historial` | Redirect a tablero |
+| P7 | Informes | `/informes` | Previa CSP-safe; PDF se habilita con datos |
+| P7b | Preguntar | `/preguntar` | Asistente página completa |
 | P8 | Confiabilidad | `/confiabilidad` | Lenguaje natural |
-| P9 | Resumen | `/resumen` | Gerencia |
+| P9 | Resumen | `/resumen` | KPI `row-cols-1/sm-2/xl-4` |
 | P10 | Equipo | `/equipo` | |
 | P11 | Cargar datos / calidad | `/datos/*` | |
 | P12 | Límites | `/ajustes/limites` | |
@@ -804,26 +847,26 @@ Fuente de verdad visual: [`21_SISTEMA_DE_DISENO_VIGIA.md`](21_SISTEMA_DE_DISENO_
 | P16 | Contactos | `/contactos` | |
 | P17 | Bitácora | `/bitacora` | |
 | P18 | Sala | `/sala` | Oscuro / kiosco |
-| P19 | Mi cuenta / pantallas | `/mi-cuenta`, `/pantallas` | |
+| P19 | Mi cuenta / pantallas | `/mi-cuenta`, `/pantallas` | Feedback al guardar |
+| P20 | Ayuda | `/ayuda`, `/ayuda/{slug}` | Manual por rol |
 
-### Riel (agrupado)
+### Riel (agrupado, v3)
 
 ```
 [Isotipo] Vigía — Gases en la mina
-El turno:           Hoy · Avisos · Zonas y sensores · Historial
+El turno:           Hoy · Avisos · Zonas y sensores · Preguntar · Tablero · Historial→Tablero
 Informes:           Informes · Resumen para gerencia · Qué tan bien avisa Vigía
 Datos y ajustes:    Cargar datos · Calidad · Límites de seguridad · Laboratorio (Técnico)
 Administración:     Personas · Contactos de emergencia · Pantallas de sala · Registro de actividad
 [Pie] Ayuda · Mi cuenta · Salir
 ```
 
-Ítems filtrados por permisos (`dashboard/nav` / plantilla `base.html`).
+Ítems filtrados por permisos (`navigation.nav_for` / `base.html`).
 
-### Pendiente de UI (kit aún no cableado del todo)
+### Pendiente de UI (UX v3)
 
-- Corte esquemático de la mina en Hoy (`sites.map_x` / `map_y` + `mine-map.js`).
-- Revisión humana captura a captura vs `mockups/.../screenshots/`.
-- Co-diseño con operadores (`docs/ux/codiseno.md`).
+- Paquete **01–08** cerrado en código y guardias; E2E `test_desborde` / `test_a11y` requieren app viva (`E2E_BASE_URL`) y `tests/vendor/axe.min.js` para axe.
+- Co-diseño con operadores (`docs/ux/codiseno.md`); SUS en mina (evidencia OE4).
 
 ---
 
@@ -844,6 +887,9 @@ Ver `.env.example`. Resumen:
 | `REPORTS_DIR` | Salida reportes |
 | `GCS_BUCKET` | Reservado Plan 09 (opcional) |
 | `SUPERADMIN_EMAIL`, `SUPERADMIN_PASSWORD`, `SUPERADMIN_FULL_NAME` | Solo script `create_superadmin.py` |
+| `ASSISTANT_PROVIDER` | `gemini` \| `ollama` \| `off` (default). La UI del asistente se pinta igual; cambia el estado |
+| `GEMINI_API_KEY` | Solo servidor; nunca al navegador |
+| `ASSISTANT_GEMINI_MODELS`, `ASSISTANT_OLLAMA_*`, timeouts | Cadena de modelos / Ollama local |
 
 Nunca versionar secretos reales en `.env` ni en este documento.
 
@@ -903,23 +949,24 @@ Login DEV: el de `SUPERADMIN_*` tras `create_superadmin.py` (§7). No usar `@exa
 1. **No saltar compuertas del paquete 14–22** (G0 en Plan 15). Planes 09/10 al edge-first; no reabrir 04/05/12/13 salvo para retirarlos.
 2. **Migraciones solo con Alembic.**
 3. **Módulos nuevos** siguen `models/schemas/repository/service/router`.
-4. **UI Vigía:** solo variables de `tokens.css` (mapeadas a `--bs-*`); Bootstrap 5.3 y Bootstrap Icons solo desde `/static/vendor/`; sin CDN/jQuery/Chart.js; color de estado solo para gases. Reglas `.cursor/rules/vigia-*.mdc`.
-5. **Secretos** solo por env / Secret Manager.
+4. **UI Vigía v3:** solo variables de `tokens.css`; Bootstrap 5.3 y Bootstrap Icons solo desde `/static/vendor/`; sin CDN/jQuery/Chart.js; **sin `hx-vals='js:…'`** ni estilos en línea; radio ≤ 4 px; Lora solo títulos/lectura; color de estado solo para gases; texto solo desde `copy.py`. Reglas `.cursor/rules/vigia-*.mdc`. Planes UX: `docs/planes-ux/planes-version-3-ux-ui/`.
+5. **Secretos** solo por env / Secret Manager (nunca `GEMINI_API_KEY` al cliente).
 6. **Este archivo** se actualiza cuando cambie arquitectura, datos, modelo, rutas, tests o UX de forma material.
-7. Planes `01`–`13` son bitácora histórica; ante conflicto, **priorizar el código** y este contexto.
+7. Planes `01`–`13` son bitácora histórica; ante conflicto de UI, **UX v3 > Plan 27 Páramo**; ante duda de producto, **priorizar el código** y este contexto.
 8. **Notebooks** no son runtime.
 
 ---
 
 ## 14. Pendiente conocido
 
+- **UX v3 E2E opcional:** `test_desborde.py`, `test_a11y.py` (axe), barrido Playwright en `tests/e2e/test_barrido_rutas.py`; smoke integración en `tests/test_barrido_rutas.py`.
+- **Limpieza residual (opcional):** `base.css`, TTF Atkinson, `docs/planes-ux/` v2 cuando ya no haga falta como referencia.
 - **Humano (no se inventa):** visto del director en `docs/g0_visto_director.md`; 3–5 sesiones SUS en mina (`docs/ux/aceptacion.md`).
-- **UI Vigía restante:** corte esquemático de la mina en Hoy (`map_x`/`map_y`); alinear capturas con `screenshots/`; co-diseño operadores.
-- **Plan 09:** Cloud Run / Cloud SQL / GCS — reencuadrar edge-first. CI verify ya existe.
+- **Plan 09:** Cloud Run / Cloud SQL / GCS — edge-first. CI verify ya existe.
 - **Plan 10 (resto):** k6, pip-audit, HSTS de producción, backups Cloud SQL. Login/CSP/CSRF ya operativos.
 - WhatsApp stub; sin parser de `alarmReport_*` ni historial MX6.
 - RMSE thesis ≤ 0.05 puede no cumplirse con el consolidado irregular.
-- Legado inocuo: `templates/home.html`, `data/curated/`, fotos antiguas en `static/img/region/` (sustituidas por SVG Vigía en pantallas activas).
+- Legado inocuo: `templates/home.html`, `data/curated/`, fotos antiguas en `static/img/region/`.
 
 ---
 
@@ -946,9 +993,13 @@ Login DEV: el de `SUPERADMIN_*` tras `create_superadmin.py` (§7). No usar `@exa
 | `tests/integration/test_dashboard_ui.py` | HTML por rol |
 | `tests/integration/test_ux_plan18.py` | Lenguaje natural y pantallas Plan 18 |
 | `tests/integration/test_access_plan19.py` | CSRF, TOTP, kiosco, alcance por zona |
-| `tests/guards/` | Causalidad, sintéticos, walk-forward, conformal |
+| `tests/guards/` | Causalidad, sintéticos, walk-forward, conformal, **`test_tokens_guard`**, **`test_no_legacy_ui_stack`** (incl. ban `hx-vals js:`) |
+| `tests/integration/test_ayuda_slugs.py` | Slugs de ayuda existen y `page_header` no inventa rutas |
+| `tests/integration/test_tablero.py` | `/tablero`, KPIs, redirect historial |
+| `tests/integration/test_sin_nan.py` | Sin `nan` ni minutos de 4+ cifras (parcial) |
+| `tests/unit/test_humanize_age.py` | Frescura legible |
 | `tests/ui/test_plain_language.py` | Términos prohibidos en HTML operativo |
-| `tests/e2e/` | Ingreso, a11y, captura visual |
+| `tests/e2e/` | Ingreso, a11y; **`test_barrido_rutas`** / botones (skip si no hay `E2E_BASE_URL`) |
 | `tests/perf/` | Persistencia < 1 s y p95 de `/` |
 
 Comando: `python scripts/verify.py` (`--plan NN`, `--fast`, `--full`). `pytest` directo también apunta a la DB de pruebas.
@@ -974,7 +1025,9 @@ Comando: `python scripts/verify.py` (`--plan NN`, `--fast`, `--full`). `pytest` 
   → b8c9d0e1f2a3  access_v2
   → b9d0e1f2a3b4  drop_predictions
   → c1d2e3f4a5b6  access_v3
-  → d2e3f4a5b6c7  plan25_instruments_thresholds_benchmark   ← HEAD
+  → d2e3f4a5b6c7  plan25_instruments_thresholds_benchmark
+  → e3f4a5b6c7d8  assistant_turns
+  → f4a5b6c7d8e9  limpiar_nombres_nan + instruments.display_name   ← HEAD
 ```
 
 `0001_init` no crea tablas (esqueleto Plan 01).
@@ -994,4 +1047,4 @@ Comando: `python scripts/verify.py` (`--plan NN`, `--fast`, `--full`). `pytest` 
 
 ---
 
-*Fin del contexto canónico. Planes: `planes/00`–`22`, `BITACORA_BUCLE.md`. Diseño: `mockups/vigia-design-kit/`.*
+*Fin del contexto canónico. Planes producto: `planes/00`–`26`, `BITACORA_BUCLE.md`. Diseño histórico: `mockups/vigia-design-kit/` + `planes/21`. UX vigente: `docs/planes-ux/planes-version-3-ux-ui/`.*

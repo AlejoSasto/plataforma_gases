@@ -14,6 +14,7 @@ class InMessage(BaseModel):
 
 class AskBody(BaseModel):
     messages: list[InMessage] = Field(min_length=1, max_length=20)
+    contexto: dict[str, Any] | None = None
 
     @model_validator(mode="after")
     def last_is_user(self) -> "AskBody":

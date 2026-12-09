@@ -11,3 +11,5 @@ Instaladas el 2026-12-09. Nunca se cargan desde CDN.
 | `htmx.min.js` | 2.0.11 | 0BSD | `d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717` |
 
 Fuentes en `app/static/fonts/`: IBM Plex Sans 2.0.0 / Plex Sans Condensed 3.0.0 (SIL OFL 1.1), woff2 de Fontsource 5.3.1 y TTF convertidos desde los woff oficiales de IBM para ReportLab.
+
+Lora 5.3.1 (fontsource), subconjunto latin, OFL 1.1 — woff2 en `fonts/lora/` y TTF en `fonts/ttf/` para ReportLab.

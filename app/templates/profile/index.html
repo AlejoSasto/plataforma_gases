@@ -23,7 +23,7 @@
         <div><span class="text-body-secondary">{{ copy.PROFILE_UI.name }}</span><div>{{ current_user.full_name }}</div></div>
         <div><span class="text-body-secondary">{{ copy.PROFILE_UI.email }}</span><div>{{ current_user.email }}</div></div>
         <div><span class="text-body-secondary">{{ copy.PROFILE_UI.roles }}</span><div>{{ role_labels|join(", ") }}</div></div>
-        {{ button(copy.PROFILE_UI.logout, "neutral", attrs={"id": "logout-btn", "type": "button"}) }}
+        {{ button(copy.PROFILE_UI.logout, "neutral", attrs={"type": "button", "data-logout": "1"}) }}
       </div>
     </section>
   </div>
@@ -33,15 +33,15 @@
         <section class="card card-vigia border-0 shadow-sm">
           <div class="card-body stack">
             <h2 class="h5">{{ copy.PROFILE_UI.password_title }}</h2>
-            {% if flash %}<p class="text-body-secondary">{{ flash }}</p>{% endif %}
-            {% if error %}<p class="error-box">{{ error }}</p>{% endif %}
-            <form method="post" action="/mi-cuenta/contrasena" class="stack">
+            {% if flash %}<p class="text-body-secondary" role="status" data-toast-ok>{{ flash }}</p>{% endif %}
+            {% if error %}<p class="error-box" role="alert">{{ error }}</p>{% endif %}
+            <form method="post" action="/mi-cuenta/contrasena" class="stack" data-busy="saving">
               <label class="form-label" for="current_password">{{ copy.PROFILE_UI.password_current }}</label>
-              <input class="form-control" type="password" name="current_password" id="current_password" required>
+              <input class="form-control" type="password" name="current_password" id="current_password" required autocomplete="current-password">
               <label class="form-label" for="new_password">{{ copy.PROFILE_UI.password_new }}</label>
-              <input class="form-control" type="password" name="new_password" id="new_password" minlength="12" required>
+              <input class="form-control" type="password" name="new_password" id="new_password" minlength="12" required autocomplete="new-password">
               <p class="form-text">{{ copy.PROFILE_UI.password_hint }}</p>
-              {{ button(copy.PROFILE_UI.password_save, "primary", attrs={"type": "submit"}) }}
+              {{ button(copy.PROFILE_UI.password_save, "primary", attrs={"type": "submit", "data-busy": "saving"}) }}
             </form>
           </div>
         </section>

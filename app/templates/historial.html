@@ -10,7 +10,7 @@
     <select class="form-select" name="site_id" id="site_id">
       <option value="">{{ copy.ACTIONS.all_zones }}</option>
       {% for s in sites %}
-      <option value="{{ s.id }}" {% if site_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+      <option value="{{ s.id }}" {% if site_id|string == s.id|string %}selected{% endif %}>{{ s.name|nombre_zona }}</option>
       {% endfor %}
     </select>
   </div>

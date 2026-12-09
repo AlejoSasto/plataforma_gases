@@ -7,55 +7,56 @@
   <div class="col-12 col-xl-7">
     <section class="card card-vigia border-0 shadow-sm">
       <div class="card-body stack">
-        <fieldset class="stack" id="report-types">
-          <legend class="form-label">{{ copy.REPORTS_UI.pick_type }}</legend>
-          <div class="form-check">
-            <input class="form-check-input" type="radio" name="rtype" id="rtype-alertas" value="alertas" checked>
-            <label class="form-check-label" for="rtype-alertas">{{ copy.REPORTS_UI.type_alertas }}</label>
-            <p class="text-body-secondary small mb-0">{{ copy.REPORTS_UI.type_alertas_help }}</p>
+        <form id="report-form" class="stack">
+          <fieldset class="stack" id="report-types">
+            <legend class="form-label">{{ copy.REPORTS_UI.pick_type }}</legend>
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="tipo" id="rtype-alertas" value="alertas" checked>
+              <label class="form-check-label" for="rtype-alertas">{{ copy.REPORTS_UI.type_alertas }}</label>
+              <p class="text-body-secondary small mb-0">{{ copy.REPORTS_UI.type_alertas_help }}</p>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="tipo" id="rtype-ejecutivo" value="ejecutivo">
+              <label class="form-check-label" for="rtype-ejecutivo">{{ copy.REPORTS_UI.type_ejecutivo }}</label>
+              <p class="text-body-secondary small mb-0">{{ copy.REPORTS_UI.type_ejecutivo_help }}</p>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="tipo" id="rtype-confiabilidad" value="confiabilidad">
+              <label class="form-check-label" for="rtype-confiabilidad">{{ copy.REPORTS_UI.type_confiabilidad }}</label>
+              <p class="text-body-secondary small mb-0">{{ copy.REPORTS_UI.type_confiabilidad_help }}</p>
+            </div>
+          </fieldset>
+          <div>
+            <span class="form-label d-block">{{ copy.REPORTS_UI.period_label }}</span>
+            <div class="chip-row" role="group" aria-label="{{ copy.REPORTS_UI.period_label }}">
+              <button class="btn btn-outline-primary btn-sm" type="button" data-period="7" aria-pressed="false">{{ copy.REPORTS_UI.period_7 }}</button>
+              <button class="btn btn-outline-primary btn-sm active" type="button" data-period="30" aria-pressed="true">{{ copy.REPORTS_UI.period_30 }}</button>
+              <button class="btn btn-outline-primary btn-sm" type="button" data-period="month" aria-pressed="false">{{ copy.REPORTS_UI.period_month }}</button>
+            </div>
           </div>
-          <div class="form-check">
-            <input class="form-check-input" type="radio" name="rtype" id="rtype-ejecutivo" value="ejecutivo">
-            <label class="form-check-label" for="rtype-ejecutivo">{{ copy.REPORTS_UI.type_ejecutivo }}</label>
-            <p class="text-body-secondary small mb-0">{{ copy.REPORTS_UI.type_ejecutivo_help }}</p>
-          </div>
-          <div class="form-check">
-            <input class="form-check-input" type="radio" name="rtype" id="rtype-confiabilidad" value="confiabilidad">
-            <label class="form-check-label" for="rtype-confiabilidad">{{ copy.REPORTS_UI.type_confiabilidad }}</label>
-            <p class="text-body-secondary small mb-0">{{ copy.REPORTS_UI.type_confiabilidad_help }}</p>
-          </div>
-        </fieldset>
-        <div>
-          <span class="form-label d-block">{{ copy.REPORTS_UI.period_label }}</span>
-          <div class="btn-group flex-wrap" role="group" aria-label="{{ copy.REPORTS_UI.period_label }}">
-            <button class="btn btn-outline-primary btn-sm" type="button" data-period="7">{{ copy.REPORTS_UI.period_7 }}</button>
-            <button class="btn btn-outline-primary btn-sm" type="button" data-period="30">{{ copy.REPORTS_UI.period_30 }}</button>
-            <button class="btn btn-outline-primary btn-sm" type="button" data-period="month">{{ copy.REPORTS_UI.period_month }}</button>
-          </div>
-        </div>
-        <form id="report-form" class="row g-3 align-items-end">
-          <div class="col-md-6" id="period-fields">
-            <label class="form-label" for="start">{{ copy.REPORTS_UI.from }}</label>
-            <input class="form-control" type="date" id="start" name="start" required>
-          </div>
-          <div class="col-md-6">
-            <label class="form-label" for="end">{{ copy.REPORTS_UI.to }}</label>
-            <input class="form-control" type="date" id="end" name="end" required>
+          <div class="row g-3 align-items-end">
+            <div class="col-md-6" id="period-fields">
+              <label class="form-label" for="desde">{{ copy.REPORTS_UI.from }}</label>
+              <input class="form-control" type="date" id="desde" name="desde" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="hasta">{{ copy.REPORTS_UI.to }}</label>
+              <input class="form-control" type="date" id="hasta" name="hasta" required>
+            </div>
           </div>
         </form>
         <h2 class="h5">{{ copy.REPORTS_UI.preview_title }}</h2>
         <div id="report-preview"
              hx-get="/fragmentos/informes/previa"
-             hx-trigger="load, change from:#report-form, change from:#report-types"
+             hx-trigger="load, change from:#report-form, vigia:periodo from:body"
              hx-include="#report-form"
-             hx-vals='js:{tipo:document.querySelector("input[name=rtype]:checked")?.value, desde:document.getElementById("start")?.value, hasta:document.getElementById("end")?.value}'
              hx-target="this"
              hx-swap="innerHTML">
           <p class="text-body-secondary mb-0">{{ copy.BUSY.loading }}</p>
         </div>
         <div class="d-flex flex-wrap gap-2">
-          <button class="btn btn-primary" type="button" id="report-pdf" disabled>{{ copy.REPORTS_UI.download_pdf }}</button>
-          <button class="btn btn-light border hidden" type="button" id="report-xlsx">{{ copy.REPORTS_UI.download_xlsx }}</button>
+          <button class="btn btn-primary" type="button" id="report-pdf" disabled data-busy="preparing_report">{{ copy.REPORTS_UI.download_pdf }}</button>
+          <button class="btn btn-light border hidden" type="button" id="report-xlsx" disabled data-busy="preparing_report">{{ copy.REPORTS_UI.download_xlsx }}</button>
         </div>
         <div id="report-msg" class="help" role="status"></div>
       </div>

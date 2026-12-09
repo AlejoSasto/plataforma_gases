@@ -55,3 +55,31 @@ def display_sensor_code(raw: Optional[str]) -> str:
 
 def display_site_name(raw: Optional[str]) -> str:
     return normalize_site_name(raw)
+
+
+def nombre_zona(site) -> str:
+    """Nombre legible de zona; nunca 'nan'."""
+    if site is None:
+        return "Zona principal"
+    if isinstance(site, str):
+        return display_site_name(site)
+    name = getattr(site, "name", None)
+    return display_site_name(name)
+
+
+def nombre_equipo(sensor_or_instrument) -> str:
+    """display_name o 'Equipo' + últimos 4 del serial/código."""
+    if sensor_or_instrument is None:
+        return "Equipo"
+    display = getattr(sensor_or_instrument, "display_name", None)
+    if display and str(display).strip():
+        return str(display).strip()
+    serial = (
+        getattr(sensor_or_instrument, "serial", None)
+        or getattr(sensor_or_instrument, "code", None)
+        or ""
+    )
+    serial = str(serial).strip()
+    if len(serial) >= 4:
+        return f"Equipo {serial[-4:]}"
+    return serial or "Equipo"

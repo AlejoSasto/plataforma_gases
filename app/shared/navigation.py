@@ -10,6 +10,8 @@ _ITEMS: tuple[dict, ...] = (
     {"key": "hoy", "href": "/", "group": "turno", "any_perm": (), "any_role": ()},
     {"key": "avisos", "href": "/avisos", "group": "turno", "any_perm": ("alerts.view",), "any_role": ()},
     {"key": "zonas", "href": "/zonas", "group": "turno", "any_perm": ("status.view", "predictions.view"), "any_role": ()},
+    {"key": "preguntar", "href": "/preguntar", "group": "turno", "any_perm": ("status.view",), "any_role": ()},
+    {"key": "tablero", "href": "/tablero", "group": "turno", "any_perm": ("status.view", "history.view", "predictions.view"), "any_role": ()},
     {"key": "historial", "href": "/historial", "group": "turno", "any_perm": ("history.view", "status.view", "predictions.view"), "any_role": ()},
     {"key": "informes", "href": "/informes", "group": "informes", "any_perm": ("reports.export",), "any_role": ()},
     {"key": "resumen", "href": "/resumen", "group": "informes", "any_perm": ("reports.export",), "any_role": ("gerencia", "admin")},

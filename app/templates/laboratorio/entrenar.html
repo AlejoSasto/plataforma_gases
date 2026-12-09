@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block page_title %}Entrenar{% endblock %}
+{% from "components/macros.html" import page_header, button %}
+{% block page_title %}{{ copy.LAB_UI.train }}{% endblock %}
 {% block content %}
 <div class="lab-banner">{{ copy.LAB_BADGE }}</div>
-<h1>Nuevo entrenamiento</h1>
-<p class="help">Solo el zoo de pronóstico probabilístico. Ya no hay clasificación ni regresión del camino viejo.</p>
-<div class="card" style="max-width: 40rem">
-  <form id="train-form" class="stack">
+{{ page_header(copy.LAB_UI.train_title, purpose=copy.LAB_UI.train_purpose) }}
+<div class="card form-narrow">
+  <form id="train-form" class="stack card-body">
     <label for="dataset_version">Dataset</label>
     <input id="dataset_version" value="gas_readings">
     <label for="scope">Scope</label>
@@ -17,7 +17,7 @@
       <label><input class="algo" type="checkbox" value="{{ a }}" {% if a in ["persistencia","ets"] %}checked{% endif %}> {{ a }}</label>
       {% endfor %}
     </fieldset>
-    <button class="btn btn-primary" type="submit">Lanzar entrenamiento</button>
+    {{ button(copy.LAB_UI.train, "primary", attrs={"type": "submit"}) }}
     <p id="train-msg" class="help"></p>
   </form>
 </div>

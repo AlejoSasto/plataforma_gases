@@ -1,0 +1,39 @@
+/* Estados de carga v3 */
+.page-progress {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 3px;
+  z-index: 1080;
+  background: transparent;
+  overflow: hidden;
+  pointer-events: none;
+}
+.page-progress[data-state="run"]::after,
+.page-progress[data-state="done"]::after {
+  content: "";
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  width: 20%;
+  transition: width var(--dur) var(--ease), opacity var(--dur) var(--ease);
+}
+.page-progress[data-state="run"]::after { width: 70%; animation: page-progress-pulse 1.2s var(--ease) infinite; }
+.page-progress[data-state="done"]::after { width: 100%; opacity: 0; }
+@keyframes page-progress-pulse {
+  0% { width: 20%; }
+  50% { width: 75%; }
+  100% { width: 85%; }
+}
+main[aria-busy="true"] { opacity: .55; transition: opacity var(--dur) var(--ease); }
+@media (prefers-reduced-motion: reduce) {
+  .page-progress[data-state="run"]::after { animation: none; width: 60%; }
+  main[aria-busy="true"] { transition: none; }
+}
+.skeleton { background: linear-gradient(90deg, var(--surface-2), var(--surface), var(--surface-2)); background-size: 200% 100%; animation: skeleton-shine 1.2s linear infinite; border-radius: var(--r-panel); }
+.skeleton--line { height: .75rem; margin-bottom: .5rem; }
+.skeleton--block { height: 180px; }
+.skeleton--kpi { height: 96px; }
+@keyframes skeleton-shine { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
+}

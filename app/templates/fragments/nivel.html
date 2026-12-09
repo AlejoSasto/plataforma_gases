@@ -1,0 +1,49 @@
+{% from "components/macros.html" import status_badge %}
+<div class="modal-header">
+  <h2 class="modal-title fs-4" id="vg-modal-title">{{ copy.MODAL_UI.level_title.format(nivel=level_word) }}</h2>
+  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ copy.ACTIONS.close }}"></button>
+</div>
+<div class="modal-body stack">
+  <div>{{ status_badge(level_key, explain=false) }}</div>
+  <p>{{ meaning }}</p>
+  {% if thresholds %}
+  <h3 class="h6">{{ copy.MODAL_UI.level_thresholds }}</h3>
+  <div class="table-responsive">
+    <table class="table table-sm table-vigia align-middle">
+      <thead>
+        <tr>
+          <th scope="col">{{ copy.LIMITS_UI.col_gas }}</th>
+          <th scope="col" class="text-end">{{ copy.LIMITS_UI.col_value }}</th>
+          <th scope="col">{{ copy.LIMITS_UI.col_metric }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in thresholds %}
+        <tr>
+          <td>{{ row.gas }}</td>
+          <td class="text-end">{{ row.value }} {{ row.unit }}</td>
+          <td class="text-body-secondary small">{{ row.metric }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="text-body-secondary mb-0">{{ copy.MODAL_UI.level_no_thresholds }}</p>
+  {% endif %}
+  {% if action %}
+  <div>
+    <h3 class="h6">{{ copy.MODAL_UI.level_action }}</h3>
+    <p class="mb-0">{{ action }}</p>
+  </div>
+  {% endif %}
+  {% if who %}
+  <div>
+    <h3 class="h6">{{ copy.MODAL_UI.level_who }}</h3>
+    <p class="mb-0">{{ who }}</p>
+  </div>
+  {% endif %}
+</div>
+<div class="modal-footer">
+  <button type="button" class="btn btn-primary" data-bs-dismiss="modal">{{ copy.ACTIONS.close }}</button>
+</div>

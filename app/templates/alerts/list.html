@@ -32,7 +32,7 @@
   <input type="hidden" name="status" value="{{ status }}">
   <div class="col-12">
     <span class="form-label d-block">{{ copy.ACTIONS.level }}</span>
-    <div class="btn-group flex-wrap" role="group" aria-label="{{ copy.ACTIONS.level }}">
+    <div class="chip-row" role="group" aria-label="{{ copy.ACTIONS.level }}">
       {% for k in ("vigilar", "actuar", "evacuar") %}
       <input type="radio" class="btn-check" name="level" id="level-{{ k }}" value="{{ k }}" autocomplete="off"{% if level == k %} checked{% endif %}>
       <label class="btn btn-outline-primary" for="level-{{ k }}">{{ k|status_word }}</label>

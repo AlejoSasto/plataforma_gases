@@ -1,10 +1,5 @@
 (function () {
-  const logoutBtn = document.getElementById("logout-btn");
-  if (logoutBtn) {
-    logoutBtn.addEventListener("click", function () {
-      PG.logout();
-    });
-  }
+  /* Salir: lo maneja el delegado global [data-logout] en app.js */
   const ul = document.getElementById("sessions");
   const errBox = document.getElementById("sessions-error");
   if (!ul) return;

@@ -1,0 +1,22 @@
+<div class="modal-header">
+  <h2 class="modal-title fs-4" id="vg-modal-title">{{ help.title }}</h2>
+  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ copy.ACTIONS.close }}"></button>
+</div>
+<div class="modal-body stack">
+  <p>{{ help.text }}</p>
+  <dl class="mb-0">
+    <div><dt>{{ copy.MODAL_UI.metric_goal }}</dt><dd>{{ goal }}</dd></div>
+    <div><dt>{{ copy.LIMITS_UI.col_metric }}</dt><dd>{{ help.unit }}</dd></div>
+    <div><dt>{{ copy.LIMITS_UI.source }}</dt><dd class="text-body-secondary">{{ help.source }}</dd></div>
+  </dl>
+  {% if meets is sameas true %}
+  <p class="mb-0 st-normal">{{ copy.MODAL_UI.metric_today_ok }}</p>
+  {% elif meets is sameas false %}
+  <p class="mb-0 st-actuar">{{ copy.MODAL_UI.metric_today_miss }}</p>
+  {% else %}
+  <p class="mb-0 text-body-secondary">{{ copy.MODAL_UI.metric_today_unknown }}</p>
+  {% endif %}
+</div>
+<div class="modal-footer">
+  <button type="button" class="btn btn-primary" data-bs-dismiss="modal">{{ copy.ACTIONS.close }}</button>
+</div>

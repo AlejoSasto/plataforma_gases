@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% from "partials/_metric_gate.html" import gate_badge %}
-{% block page_title %}Comparativa{% endblock %}
+{% from "components/macros.html" import page_header %}
+{% block page_title %}{{ copy.LAB_UI.compare_title }}{% endblock %}
 {% block content %}
 <div class="lab-banner">{{ copy.LAB_BADGE }}</div>
-<h1>Comparativa de modelos</h1>
+{{ page_header(copy.LAB_UI.compare_title) }}
 <div class="card table-wrap">
   <table class="table">
     <thead>

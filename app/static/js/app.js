@@ -89,8 +89,10 @@
   };
 
   PG.logout = async function () {
-    try { await PG.api("/auth/logout", { method: "POST" }); } catch (_) { /* la sesión ya no importa */ }
-    window.location.href = "/ingresar";
+    try {
+      await PG.api("/auth/logout", { method: "POST", body: {} });
+    } catch (_) { /* la sesión ya no importa */ }
+    window.location.assign("/ingresar");
   };
 
   /* ---------- Avisos emergentes ---------- */
@@ -134,26 +136,145 @@
   PG.busy = function (btn, label) {
     if (!btn || btn.classList.contains("is-loading")) return;
     btn.__idleHtml = btn.innerHTML;
+    btn.__busyAt = Date.now();
+    var w = btn.getBoundingClientRect().width;
+    if (w > 0) btn.style.minWidth = Math.ceil(w) + "px";
     btn.dataset.busy = "1";
     btn.classList.add("is-loading");
     btn.setAttribute("aria-busy", "true");
     if (btn.tagName === "BUTTON") btn.disabled = true;
     else btn.setAttribute("aria-disabled", "true");
-    var tpl = document.getElementById("tpl-icon-busy");
+    var spin = document.createElement("span");
+    spin.className = "spinner-border spinner-border-sm";
+    spin.setAttribute("role", "status");
+    spin.setAttribute("aria-hidden", "true");
     var text = document.createElement("span");
     text.textContent = label || PG.t("busy.loading");
-    btn.replaceChildren();
-    if (tpl) btn.appendChild(tpl.content.cloneNode(true));
-    btn.appendChild(text);
+    btn.replaceChildren(spin, text);
   };
   PG.idle = function (btn) {
     if (!btn || !btn.classList.contains("is-loading")) return;
-    if (btn.__idleHtml !== undefined) btn.innerHTML = btn.__idleHtml;
-    delete btn.dataset.busy;
-    btn.classList.remove("is-loading");
-    btn.removeAttribute("aria-busy");
-    btn.removeAttribute("aria-disabled");
-    if (btn.tagName === "BUTTON") btn.disabled = false;
+    var started = btn.__busyAt || 0;
+    var wait = Math.max(0, 400 - (Date.now() - started));
+    function restore() {
+      if (btn.__idleHtml !== undefined) btn.innerHTML = btn.__idleHtml;
+      btn.style.minWidth = "";
+      delete btn.dataset.busy;
+      delete btn.__busyAt;
+      btn.classList.remove("is-loading");
+      btn.removeAttribute("aria-busy");
+      btn.removeAttribute("aria-disabled");
+      if (btn.tagName === "BUTTON") btn.disabled = false;
+    }
+    if (wait > 0) window.setTimeout(restore, wait);
+    else restore();
+  };
+
+  PG.download = async function (url, options) {
+    var opts = options || {};
+    var btn = opts.btn;
+    var name = opts.nombre || "informe.pdf";
+    var busyKey = opts.busy || "preparing_report";
+    var labelBusy = PG.t("busy." + busyKey) || PG.t("busy.preparing_report");
+    PG.busy(btn, labelBusy);
+    var toastEl = PG.toast(PG.t("download.preparing") || labelBusy);
+    var bodyNode = toastEl && toastEl.querySelector(".toast-body > span");
+    var method = (opts.method || "GET").toUpperCase();
+    try {
+      var headers = { Accept: "application/octet-stream, application/pdf, application/json, */*", "X-CSRF-Token": PG.csrf() };
+      var body = opts.body;
+      if (body && typeof body === "object" && !(body instanceof FormData) && !(body instanceof Blob)) {
+        headers["Content-Type"] = "application/json";
+        body = JSON.stringify(body);
+      }
+      var res = await fetch(url, {
+        method: method,
+        credentials: "same-origin",
+        headers: headers,
+        body: body || null,
+      });
+      if (res.status === 401) throw new PG.ApiError(401, "session", PG.t("errors.http_401"));
+      var respCt = res.headers.get("content-type") || "";
+      if (res.ok && respCt.includes("application/json")) {
+        var json = await res.json();
+        var next = json.download_url || (json.report && json.report.download_url);
+        if (next) {
+          return PG.download(next, Object.assign({}, opts, { method: "GET", body: null }));
+        }
+        throw new PG.ApiError(500, "no_download", PG.t("errors.generic"));
+      }
+      if (!res.ok) {
+        var errData = null;
+        try { errData = await res.json(); } catch (_) { errData = null; }
+        throw new PG.ApiError(res.status, String(res.status), serverMessage(errData) || PG.t("errors.generic"), errData);
+      }
+      var loc = res.headers.get("Location");
+      if (loc && !res.headers.get("content-disposition")) {
+        return PG.download(loc, Object.assign({}, opts, { method: "GET", body: null }));
+      }
+      var len = Number(res.headers.get("Content-Length") || 0);
+      var reader = res.body && res.body.getReader ? res.body.getReader() : null;
+      var chunks = [];
+      var got = 0;
+      if (reader) {
+        while (true) {
+          var part = await reader.read();
+          if (part.done) break;
+          chunks.push(part.value);
+          got += part.value.length;
+          if (bodyNode) {
+            bodyNode.textContent = len
+              ? (PG.t("download.downloading", { pct: Math.min(99, Math.round((100 * got) / len)) }) || "")
+              : (PG.t("download.downloading_indeterminate") || "");
+          }
+        }
+      } else {
+        chunks.push(new Uint8Array(await res.arrayBuffer()));
+      }
+      var blob = new Blob(chunks, { type: res.headers.get("content-type") || "application/octet-stream" });
+      var blobUrl = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      if (toastEl) toastEl.remove();
+      var ready = PG.t("download.ready", { nombre: name }) || name;
+      var doneEl = PG.toast(ready, "ok");
+      if (doneEl && /\.pdf$/i.test(name)) {
+        var open = document.createElement("a");
+        open.className = "btn btn-sm btn-light border ms-2";
+        open.href = blobUrl;
+        open.target = "_blank";
+        open.rel = "noopener";
+        open.textContent = PG.t("download.open") || "Abrir";
+        var wrap = doneEl.querySelector(".toast-body");
+        if (wrap) wrap.appendChild(open);
+        window.setTimeout(function () { URL.revokeObjectURL(blobUrl); }, 6000);
+      } else {
+        URL.revokeObjectURL(blobUrl);
+      }
+    } catch (err) {
+      if (toastEl) toastEl.remove();
+      PG.handleError(err);
+      var retry = PG.toast((err && err.message) || PG.t("errors.generic"), "error");
+      if (retry && btn) {
+        var retryBtn = document.createElement("button");
+        retryBtn.type = "button";
+        retryBtn.className = "btn btn-sm btn-light border ms-2";
+        retryBtn.textContent = PG.t("download.retry") || "Reintentar";
+        retryBtn.addEventListener("click", function () {
+          retry.remove();
+          PG.download(url, opts);
+        });
+        var rb = retry.querySelector(".toast-body");
+        if (rb) rb.appendChild(retryBtn);
+      }
+      throw err;
+    } finally {
+      PG.idle(btn);
+    }
   };
 
   function loginUrl() {
@@ -361,7 +482,13 @@
     var show = input.type === "password";
     input.type = show ? "text" : "password";
     btn.setAttribute("aria-pressed", show ? "true" : "false");
-    btn.textContent = show ? btn.getAttribute("data-label-hide") : btn.getAttribute("data-label-show");
+    btn.setAttribute("aria-label", show ? btn.getAttribute("data-label-hide") : btn.getAttribute("data-label-show"));
+    var use = btn.querySelector("use");
+    var iconId = show ? btn.getAttribute("data-icon-hide") : btn.getAttribute("data-icon-show");
+    if (use && iconId) {
+      use.setAttribute("href", "/static/vendor/bootstrap-icons/1.13.2/bootstrap-icons.svg#" + iconId);
+      use.setAttribute("xlink:href", "/static/vendor/bootstrap-icons/1.13.2/bootstrap-icons.svg#" + iconId);
+    }
   }
   function isoDate(d) {
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -413,6 +540,32 @@
     if (backdrop) backdrop.addEventListener("click", function () { setRail(false); });
     sidebar.querySelectorAll("a").forEach(function (link) { link.addEventListener("click", function () { setRail(false); }); });
     document.addEventListener("keydown", function (event) { if (event.key === "Escape") setRail(false); });
+
+    function setGroupOpen(group, open) {
+      if (!group) return;
+      var btn = group.querySelector("[data-rail-toggle]");
+      var body = group.querySelector(".rail__group-body");
+      group.classList.toggle("is-collapsed", !open);
+      if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+      if (body) {
+        if (open) body.removeAttribute("hidden");
+        else body.setAttribute("hidden", "");
+      }
+    }
+
+    sidebar.querySelectorAll("[data-rail-toggle]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var group = btn.closest(".rail__group");
+        if (!group) return;
+        var willOpen = group.classList.contains("is-collapsed");
+        if (willOpen) {
+          sidebar.querySelectorAll(".rail__group").forEach(function (other) {
+            if (other !== group) setGroupOpen(other, false);
+          });
+        }
+        setGroupOpen(group, willOpen);
+      });
+    });
   }
 
   /* ---------- Inactividad: modal con cuenta regresiva ---------- */
@@ -456,13 +609,37 @@
 
     document.addEventListener("click", function (event) {
       var t = event.target;
+      if (t && t.nodeType !== 1) t = t.parentElement;
+      if (!t || typeof t.closest !== "function") return;
       var el;
-      if ((el = t.closest("#logout-btn, [data-logout], [data-idle-leave]"))) { PG.logout(); return; }
+      if ((el = t.closest("[data-logout], [data-idle-leave]"))) {
+        event.preventDefault();
+        PG.logout();
+        return;
+      }
       if ((el = t.closest("[data-ack]"))) { event.preventDefault(); acknowledge(el); return; }
       if ((el = t.closest("[data-resolve]"))) { event.preventDefault(); resolve(el); return; }
       if ((el = t.closest("[data-retry]"))) { event.preventDefault(); retryFragment(el); return; }
       if ((el = t.closest("[data-password-toggle]"))) { togglePassword(el); return; }
       if ((el = t.closest("[data-range-days]"))) { setRange(el); return; }
+      if ((el = t.closest("[data-download]"))) {
+        event.preventDefault();
+        var url = el.getAttribute("data-download");
+        var nombre = el.getAttribute("data-nombre") || "informe.pdf";
+        var method = el.getAttribute("data-download-method") || "GET";
+        PG.download(url, { nombre: nombre, btn: el, method: method, busy: el.getAttribute("data-busy") || "preparing_report" })
+          .catch(function () { /* mostrado en toast */ });
+        return;
+      }
+    });
+
+    document.querySelectorAll("form").forEach(function (form) {
+      form.addEventListener("submit", function (event) {
+        var sub = event.submitter;
+        if (!sub || sub.dataset.busy === "1") return;
+        var key = sub.getAttribute("data-busy") || sub.getAttribute("data-busy-label");
+        if (key) PG.busy(sub, key.indexOf("…") >= 0 ? key : (PG.t("busy." + key) || key));
+      });
     });
 
     document.addEventListener("shown.bs.modal", function (event) {

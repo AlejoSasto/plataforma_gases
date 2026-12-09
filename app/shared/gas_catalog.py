@@ -109,12 +109,30 @@ def display_sensor_code(raw: Optional[str]) -> str:
     return code
 
 
-def normalize_site_name(raw: Optional[str]) -> str:
-    if not raw or not str(raw).strip():
-        return "Sin sitio asignado"
-    name = str(raw).strip()
-    if name.upper() in {"SIN_SITIO", "SIN SITIO", "UNKNOWN", "N/A", "NA"}:
-        return "Sin sitio asignado"
+def clean_text(v) -> str | None:
+    """Normaliza texto de ETL: None para NaN / vacíos / 'nan'."""
+    if v is None:
+        return None
+    try:
+        import math
+
+        if isinstance(v, float) and math.isnan(v):
+            return None
+    except (TypeError, ValueError):
+        pass
+    text = str(v).strip()
+    if not text or text.lower() in {"nan", "none", "null", "n/a", "na"}:
+        return None
+    return text
+
+
+def normalize_site_name(raw: Optional[str], *, default: str | None = None) -> str:
+    name = clean_text(raw)
+    if not name:
+        return default or "Zona principal"
+    upper = name.upper().replace("_", " ")
+    if upper in {"SIN SITIO", "UNKNOWN", "N/A", "NA"}:
+        return default or "Zona principal"
     return name
 
 

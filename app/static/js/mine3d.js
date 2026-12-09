@@ -100,6 +100,8 @@ class MineScene {
     this.manualAz = 0;
     this.phase = 0;
     this.zoom = 1;
+    this.userZoom = 1;
+    this.spin = false;
     this.target = new THREE.Vector3();
     this.baseTarget = new THREE.Vector3();
     this.running = false;
@@ -155,42 +157,46 @@ class MineScene {
     const rockTop = color(["--mine-rock-1", "--c-liquen", "--text-2"]);
     const rockDeep = color(["--mine-rock-2", "--c-roca", "--text"]);
     const vegetation = color(["--mine-vegetation", "--chart-neutral-4", "--border-strong"]);
-    const galleryTone = color(["--surface-2"]);
+    const galleryTone = color(["--c-musgo", "--accent", "--chart-neutral-4"]);
     this.accent = color(["--accent"]);
 
     levels.forEach((lv, i) => {
       const t = n > 1 ? (i === 0 ? 0 : (i - 1) / Math.max(n - 2, 1)) : 0;
       const tone = i === 0 ? surfaceTone : rockTop.clone().lerp(rockDeep, t);
       const side = new THREE.MeshStandardMaterial({ color: tone, roughness: 0.9, metalness: 0 });
-      const cut = new THREE.MeshStandardMaterial({ color: tone.clone().multiplyScalar(0.8), roughness: 0.95, metalness: 0 });
+      const cut = new THREE.MeshStandardMaterial({ color: tone.clone().multiplyScalar(0.82), roughness: 0.95, metalness: 0 });
       const box = new THREE.Mesh(new THREE.BoxGeometry(W, H - 0.06, D), [side, side, side, side, cut, side]);
       box.position.set(0, -i * H, 0);
       this.world.add(box);
     });
     const grass = new THREE.Mesh(
-      new THREE.BoxGeometry(W, 0.12, D),
+      new THREE.BoxGeometry(W, 0.14, D),
       new THREE.MeshStandardMaterial({ color: vegetation, roughness: 0.85 })
     );
-    grass.position.set(0, H / 2 + 0.03, 0);
+    grass.position.set(0, H / 2 + 0.04, 0);
     this.world.add(grass);
+    this.addContourLines(color(["--c-bosque", "--accent"]));
 
-    const ringGeo = new THREE.RingGeometry(0.24, 0.34, 40);
-    const pinGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.1, 28);
     (data.zones || []).forEach((zone) => {
       const pos = this.zonePosition(zone);
-      const mat = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.05 });
-      const pin = new THREE.Mesh(pinGeo, mat);
-      pin.rotation.x = Math.PI / 2;
+      const key = STATUS_VARS[zone.status] ? zone.status : "sin_datos";
+      const pin = this.makePinMesh(key);
       pin.position.copy(pos);
       const haloMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
-      const halo = new THREE.Mesh(ringGeo, haloMat);
-      halo.position.copy(pos).add(new THREE.Vector3(0, 0, 0.06));
+      const halo = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.4, 40), haloMat);
+      halo.position.copy(pos).add(new THREE.Vector3(0, 0, 0.07));
       this.world.add(pin, halo);
       const label = this.mode === "deco" ? null : this.makeLabel(zone);
-      this.pins.set(String(zone.id), { zone, pin, halo, label, pos });
+      this.pins.set(String(zone.id), { zone, pin, halo, label, pos, shape: key });
     });
 
-    const tubeMat = new THREE.MeshStandardMaterial({ color: galleryTone, roughness: 0.7 });
+    const tubeMat = new THREE.MeshStandardMaterial({
+      color: galleryTone,
+      roughness: 0.55,
+      metalness: 0.05,
+      transparent: true,
+      opacity: 0.92,
+    });
     const arrowGeo = new THREE.ConeGeometry(0.09, 0.24, 12);
     const arrowMat = new THREE.MeshBasicMaterial({ color: this.accent });
     const galleries = data.galleries && data.galleries.length ? data.galleries : this.decoGalleries(levels);
@@ -223,6 +229,45 @@ class MineScene {
     return new this.THREE.Vector3(x, -i * H, D / 2 + 0.06);
   }
 
+  addContourLines(lineColor) {
+    const THREE = this.THREE;
+    const mat = new THREE.LineBasicMaterial({
+      color: lineColor,
+      transparent: true,
+      opacity: 0.35,
+    });
+    for (let i = 1; i <= 4; i += 1) {
+      const rx = 1.2 + i * 1.35;
+      const rz = 0.45 + i * 0.28;
+      const pts = [];
+      for (let a = 0; a <= 64; a += 1) {
+        const t = (a / 64) * Math.PI * 2;
+        pts.push(new THREE.Vector3(Math.cos(t) * rx, H / 2 + 0.12, Math.sin(t) * rz));
+      }
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      this.world.add(new THREE.Line(geo, mat));
+    }
+  }
+
+  makePinMesh(status) {
+    const THREE = this.THREE;
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.08 });
+    let geo;
+    if (status === "evacuar") {
+      geo = new THREE.OctahedronGeometry(0.28, 0);
+    } else if (status === "vigilar" || status === "actuar") {
+      geo = new THREE.ConeGeometry(0.26, 0.42, 3);
+    } else if (status === "sin_datos") {
+      geo = new THREE.TorusGeometry(0.2, 0.05, 8, 24);
+    } else {
+      geo = new THREE.SphereGeometry(0.22, 20, 16);
+    }
+    const mesh = new THREE.Mesh(geo, mat);
+    if (status === "vigilar" || status === "actuar") mesh.rotation.x = Math.PI;
+    if (status === "sin_datos") mesh.rotation.x = Math.PI / 2;
+    return mesh;
+  }
+
   decoGalleries(levels) {
     const V = this.THREE.Vector3;
     const out = [];
@@ -239,16 +284,21 @@ class MineScene {
     const tag = this.mode === "sala" ? "span" : "a";
     const label = document.createElement(tag);
     label.className = "mine3d__label";
+    const cleanName = (zone.name || "").trim() && (zone.name || "").toLowerCase() !== "nan"
+      ? zone.name
+      : "—";
     if (tag === "a") {
       label.href = zone.href || "#";
-      label.setAttribute("aria-label", this.openLabel.replace("{zona}", zone.name || ""));
+      label.setAttribute("aria-label", this.openLabel.replace("{zona}", cleanName));
     }
     const icon = document.createElement("span");
     icon.className = "mine3d__icon";
     const name = document.createElement("span");
     name.className = "name";
+    name.textContent = cleanName;
     const reading = document.createElement("span");
     reading.className = "reading";
+    reading.textContent = zone.reading || "";
     label.append(icon, name, reading);
     this.labelLayer.appendChild(label);
     return label;
@@ -268,12 +318,27 @@ class MineScene {
       entry.alert = ALERT_KEYS.has(key);
       if (entry.alert && (!focus || key === "evacuar")) focus = entry;
       if (entry.label) {
+        const cleanName = (zone.name || "").trim() && (zone.name || "").toLowerCase() !== "nan"
+          ? zone.name
+          : "—";
         entry.label.className = `mine3d__label st-${key}`;
-        entry.label.querySelector(".name").textContent = zone.name || "";
+        entry.label.querySelector(".name").textContent = cleanName;
         entry.label.querySelector(".reading").textContent = zone.reading || "";
         const tpl = this.el.querySelector(`template[data-icon="${key}"]`);
         const slot = entry.label.querySelector(".mine3d__icon");
         slot.replaceChildren(tpl ? tpl.content.cloneNode(true) : document.createTextNode(""));
+      }
+      if (entry.shape !== key) {
+        const next = this.makePinMesh(key);
+        next.position.copy(entry.pos);
+        next.material.color.copy(tone);
+        next.material.emissive.copy(tone).multiplyScalar(0.25);
+        this.world.remove(entry.pin);
+        if (entry.pin.geometry) entry.pin.geometry.dispose();
+        if (entry.pin.material) entry.pin.material.dispose();
+        this.world.add(next);
+        entry.pin = next;
+        entry.shape = key;
       }
     }
     for (const entry of this.pins.values()) {
@@ -356,6 +421,52 @@ class MineScene {
       };
       this.labelLayer.addEventListener("click", this.onLabelClick);
     }
+    this.bindControls();
+  }
+
+  bindControls() {
+    const spinBtn = this.el.querySelector("[data-mine-spin]");
+    const zoomIn = this.el.querySelector("[data-mine-zoom-in]");
+    const zoomOut = this.el.querySelector("[data-mine-zoom-out]");
+    const reset = this.el.querySelector("[data-mine-reset]");
+    const view2d = this.el.querySelector("[data-mine-2d]");
+    if (spinBtn) {
+      spinBtn.addEventListener("click", () => {
+        this.spin = !this.spin;
+        spinBtn.setAttribute("aria-pressed", this.spin ? "true" : "false");
+        const on = this.el.getAttribute("data-label-spin-on") || "Dejar de girar";
+        const off = this.el.getAttribute("data-label-spin") || "Girar";
+        spinBtn.setAttribute("aria-label", this.spin ? on : off);
+        spinBtn.setAttribute("title", this.spin ? on : off);
+      });
+    }
+    if (zoomIn) {
+      zoomIn.addEventListener("click", () => {
+        this.userZoom = Math.min(2.4, this.userZoom + 0.2);
+      });
+    }
+    if (zoomOut) {
+      zoomOut.addEventListener("click", () => {
+        this.userZoom = Math.max(0.7, this.userZoom - 0.2);
+      });
+    }
+    if (reset) {
+      reset.addEventListener("click", () => {
+        this.userZoom = 1;
+        this.manualAz = 0;
+        this.autoAz = 0;
+        this.phase = 0;
+        this.focus = null;
+        this.target.copy(this.baseTarget);
+      });
+    }
+    if (view2d) {
+      view2d.addEventListener("click", () => {
+        this.el.classList.add("is-list");
+        this.el.classList.remove("is-live");
+        this.destroy();
+      });
+    }
   }
 
   wake() {
@@ -382,15 +493,17 @@ class MineScene {
     if (this.focus && this.mode !== "deco") {
       this.autoAz += (0 - this.autoAz) * Math.min(1, dt * 3);
       this.manualAz += (0 - this.manualAz) * Math.min(1, dt * 3);
-      this.zoom += (1.7 - this.zoom) * Math.min(1, dt * 2.5);
+      this.zoom += (1.7 * this.userZoom - this.zoom) * Math.min(1, dt * 2.5);
       this.target.lerp(this.focus.pos, Math.min(1, dt * 2.5));
     } else {
-      if (!calm && !pageAlert && !this.dragging) {
+      if (this.spin && !calm && !pageAlert && !this.dragging) {
         this.phase += dt;
         this.autoAz = SWAY * Math.sin((2 * Math.PI * this.phase) / SWAY_PERIOD);
+      } else if (!this.spin) {
+        this.autoAz += (0 - this.autoAz) * Math.min(1, dt * 2);
       }
       if (!this.dragging) this.manualAz *= 1 - Math.min(1, dt * 0.6);
-      this.zoom += (1 - this.zoom) * Math.min(1, dt * 2.5);
+      this.zoom += (this.userZoom - this.zoom) * Math.min(1, dt * 2.5);
       this.target.lerp(this.baseTarget, Math.min(1, dt * 2.5));
     }
 

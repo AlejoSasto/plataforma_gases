@@ -1,15 +1,15 @@
 {% extends "base.html" %}
-{% block page_title %}Modelo{% endblock %}
+{% from "components/macros.html" import page_header, button %}
+{% block page_title %}{{ copy.LAB_UI.detail_title }}{% endblock %}
 {% block content %}
 <div class="lab-banner">{{ copy.LAB_BADGE }}</div>
-<h1>{{ model.name }} v{{ model.version }}</h1>
-<p class="muted">{{ model.algorithm }} · {{ model.status }}</p>
+{{ page_header(model.name ~ " v" ~ model.version, purpose=model.algorithm ~ " · " ~ model.status) }}
 <div class="card">
   <h2>Métricas</h2>
   <pre class="help">{{ model.metrics }}</pre>
 </div>
-<p class="row-flex" style="margin-top: var(--space-4)">
-  <a href="/laboratorio">Volver al catálogo</a>
+<p class="row-flex row-flex--spaced">
+  <a href="/laboratorio">{{ copy.ACTIONS.back }}</a>
   <button class="btn btn-light border" type="button" data-report="{{ model.id }}">Descargar informe técnico</button>
 </p>
 {% if can_promote and model.status != 'production' %}

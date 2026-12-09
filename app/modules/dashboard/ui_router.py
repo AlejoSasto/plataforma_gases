@@ -26,6 +26,7 @@ from app.shared import present
 from app.shared.dependencies import CurrentUser, DbSession, require_permission
 from app.shared.exceptions import NotFoundError, PermissionDeniedError
 from app.shared.pagination import PageParams
+from app.shared.params import OptionalInt
 from app.shared.templating import make_templates
 
 router = APIRouter(tags=["ui"])
@@ -212,7 +213,88 @@ def hoy_zona_fragment(site_id: int, request: Request, db: DbSession, user: Curre
         user,
         title="Hoy",
         active_nav="hoy",
-        **panel,
+        zone_panel=panel,
+    )
+
+
+@router.get("/fragmentos/sin-datos", response_class=HTMLResponse)
+def fragment_sin_datos(request: Request, user: CurrentUser) -> HTMLResponse:
+    return _render(request, "fragments/sin_datos.html", user, title="", active_nav="")
+
+
+@router.get("/fragmentos/avisos/{alert_id}/rapido", response_class=HTMLResponse)
+def fragment_aviso_rapido(
+    alert_id: int, request: Request, db: DbSession, user: CurrentUser, _: CanAlerts
+) -> HTMLResponse:
+    from app.modules.dashboard import fragments_service as frag
+
+    ctx = frag.alert_quick(db, user, alert_id)
+    return _render(request, "fragments/aviso_rapido.html", user, title="", active_nav="", **ctx)
+
+
+@router.get("/fragmentos/niveles/{nivel}", response_class=HTMLResponse)
+def fragment_nivel(nivel: str, request: Request, db: DbSession, user: CurrentUser) -> HTMLResponse:
+    from app.modules.dashboard import fragments_service as frag
+
+    ctx = frag.level_explainer(db, nivel)
+    return _render(request, "fragments/nivel.html", user, title="", active_nav="", **ctx)
+
+
+@router.get("/fragmentos/equipos/{sensor_id}/ficha", response_class=HTMLResponse)
+def fragment_equipo_ficha(
+    sensor_id: int, request: Request, db: DbSession, user: CurrentUser
+) -> HTMLResponse:
+    from app.modules.dashboard import fragments_service as frag
+
+    ctx = frag.sensor_ficha(db, user, sensor_id)
+    return _render(request, "fragments/equipo_ficha.html", user, title="", active_nav="", **ctx)
+
+
+@router.get("/fragmentos/metricas/{clave}", response_class=HTMLResponse)
+def fragment_metrica_help(
+    clave: str, request: Request, db: DbSession, user: CurrentUser
+) -> HTMLResponse:
+    from app.modules.dashboard import fragments_service as frag
+
+    ctx = frag.metric_help_context(db, clave)
+    return _render(request, "fragments/metrica_help.html", user, title="", active_nav="", **ctx)
+
+
+@router.get("/fragmentos/gases/{codigo}", response_class=HTMLResponse)
+def fragment_gas_info(codigo: str, request: Request, user: CurrentUser) -> HTMLResponse:
+    from app.modules.dashboard import fragments_service as frag
+
+    ctx = frag.gas_info_context(codigo)
+    return _render(request, "fragments/gas_info.html", user, title="", active_nav="", **ctx)
+
+
+@router.get("/fragmentos/confirmacion", response_class=HTMLResponse)
+def fragment_confirmacion(
+    request: Request,
+    user: CurrentUser,
+    title: str = Query(..., min_length=1),
+    body: str = Query("", alias="texto"),
+    action: str = Query(..., alias="accion", min_length=1),
+    note: str = Query(""),
+    resolve_id: OptionalInt = None,
+    busy: str = Query(""),
+    url: str = Query(""),
+    method: str = Query("POST"),
+) -> HTMLResponse:
+    return _render(
+        request,
+        "fragments/confirmacion.html",
+        user,
+        title="",
+        active_nav="",
+        title_text=title,
+        body=body,
+        action_label=action,
+        note_required=note,
+        resolve_id=resolve_id,
+        busy_key=busy or None,
+        confirm_url=url or None,
+        confirm_method=method.upper(),
     )
 
 
@@ -482,7 +564,7 @@ def avisos_page(
     page_size: int = Query(20, ge=1, le=100),
     status: Optional[str] = "abierta",
     level: Optional[str] = None,
-    site_id: Optional[int] = None,
+    site_id: OptionalInt = None,
     origin: Optional[str] = None,
 ) -> HTMLResponse:
     from math import ceil
@@ -585,24 +667,73 @@ def historial_page(
     db: DbSession,
     user: CurrentUser,
     _: CanPred,
-    site_id: Optional[int] = None,
+    site_id: OptionalInt = None,
     hours: int = Query(24, ge=1, le=24 * 90),
 ) -> HTMLResponse:
     chart_payload = None
     if site_id:
-        cards = dash_service.semaforo(db, site_id=site_id)
+        cards = dash_service.semaforo(db, site_id=site_id, user=user)
         if cards:
-            chart_payload = present.chart_now_and_next(db, int(cards[0]["sensor_id"]), hours=float(hours))
+            chart_payload = present.chart_now_and_next(
+                db, int(cards[0]["sensor_id"]), hours=float(hours)
+            )
     return _render(
         request,
         "historial.html",
         user,
-        title="Historial",
+        title=copy.NAV["historial"],
         active_nav="historial",
         sites=dash_service.list_sites(db, user=user),
         site_id=site_id or "",
         hours=hours,
         chart_payload=chart_payload,
+    )
+
+
+@router.get("/tablero", response_class=HTMLResponse)
+def tablero_page(
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    _: CanPred,
+    site_id: OptionalInt = None,
+    hours: int = Query(24, ge=1, le=24 * 90),
+    vista: str = Query("tablero"),
+    desde: Optional[str] = None,
+    hasta: Optional[str] = None,
+    gas: Optional[str] = None,
+) -> HTMLResponse:
+    from app.modules.dashboard import tablero_service
+    from app.shared.gas_catalog import GAS_CATALOG, display_gas
+
+    kpis = tablero_service.kpis(
+        db, user, desde=desde, hasta=hasta, hours=hours, site_id=site_id
+    )
+    gas_selected = set(tablero_service.parse_gas_filter(gas) or [])
+    gas_chips = [
+        (code, display_gas(code))
+        for code in sorted(GAS_CATALOG)
+        if code != "UNKNOWN"
+    ]
+    desde_date = desde[:10] if desde and len(desde) >= 10 else (desde or "")
+    hasta_date = hasta[:10] if hasta and len(hasta) >= 10 else (hasta or "")
+    return _render(
+        request,
+        "dashboard/tablero.html",
+        user,
+        title=copy.NAV["tablero"],
+        active_nav="tablero",
+        sites=dash_service.list_sites(db, user=user),
+        site_id=site_id or "",
+        hours=hours,
+        vista=vista,
+        mode=kpis.get("mode") or "ultimos",
+        kpis=kpis,
+        gas=gas or "",
+        gas_selected=gas_selected,
+        gas_chips=gas_chips,
+        desde=desde_date,
+        hasta=hasta_date,
     )
 
 
@@ -967,7 +1098,7 @@ def mi_cuenta_password(
         )
     return _render(
         request, "profile/index.html", user, title="Mi cuenta", active_nav="cuenta",
-        flash="Contraseña actualizada", error=None, **_cuenta_ctx(user),
+        flash=copy.PROFILE["saved"], error=None, **_cuenta_ctx(user),
     )
 
 
@@ -1090,7 +1221,7 @@ def _lab_resultados_context(db, user, *, tab: str = "overview") -> dict:
     return {
         "tab": tab,
         "runs": runs,
-        "report": report or copy.EMPTY.tabla,
+        "report": report or copy.EMPTY["tabla"],
         "active_model": active.algorithm if active else copy.NO_MODEL,
         "beats_persistence": beats,
         "can_promote": "models.promote" in user.permission_codes,
@@ -1175,7 +1306,7 @@ def revisar_turno(
         "operacion/turno.html",
         user,
         title=copy.TURNO["title"],
-        active_nav="historial",
+        active_nav="",
         day_value=picked.isoformat(),
         shift_value=shift,
         review=review,

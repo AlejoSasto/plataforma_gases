@@ -20,7 +20,7 @@
 {% set k = level|status_key %}
 {% set cls = "st-badge st-badge--" ~ k ~ " st-" ~ k ~ (" st-badge--lg" if size == "lg" else "") %}
 {% if explain -%}
-<button type="button" class="{{ cls }}" data-bs-toggle="popover" data-bs-trigger="focus" data-bs-placement="top" data-bs-content="{{ copy.LEGEND[k] }}">{{ icon(k|status_icon, 20 if size == "lg" else 16) }}<span>{{ k|status_word }}</span></button>
+<button type="button" class="{{ cls }}" data-modal="/fragmentos/niveles/{{ k }}">{{ icon(k|status_icon, 20 if size == "lg" else 16) }}<span>{{ k|status_word }}</span></button>
 {%- else -%}
 <span class="{{ cls }}">{{ icon(k|status_icon, 20 if size == "lg" else 16) }}<span>{{ k|status_word }}</span></span>
 {%- endif %}
@@ -55,13 +55,15 @@
 
 {# ---------- Encabezado y navegación ---------- #}
 {% macro page_header(title, subtitle='', actions='', purpose='', help_slug='') -%}
+{% set _role = primary_role(current_user) if current_user is defined else 'admin' %}
+{% set _help = help_url(help_slug, _role) if help_slug else none %}
 <header class="page-head">
   <div class="page-head__text">
     <h1>{{ title }}</h1>
     {% set line = purpose or subtitle %}
     {% if line %}<p class="page-head__purpose">{{ line }}</p>{% endif %}
-    {% if help_slug %}
-    <a class="page-head__help" href="/ayuda/{{ help_slug }}">{{ icon("ayuda", 16) }}<span>{{ copy.HOW_TO }}</span></a>
+    {% if _help %}
+    <a class="page-head__help" href="{{ _help }}">{{ icon("ayuda", 16) }}<span>{{ copy.HOW_TO }}</span></a>
     {% endif %}
   </div>
   {% if actions %}<div class="page-head__actions">{{ actions }}</div>{% endif %}
@@ -181,7 +183,7 @@
 
 {% macro alert_card(alert, can_resolve=false) -%}
 {% set k = alert.status_key|status_key %}
-<article class="list-group-item alert-row st-{{ k }}" data-key="aviso-{{ alert.id }}" data-version="{{ alert.status }}-{{ k }}">
+<article class="list-group-item alert-row st-{{ k }} alert-row--open" data-key="aviso-{{ alert.id }}" data-version="{{ alert.status }}-{{ k }}" data-modal="/fragmentos/avisos/{{ alert.id }}/rapido" role="button" tabindex="0">
   <div class="alert-row__top">
     {{ status_badge(k) }}
     <time>{{ alert.created_at or "" }}</time>
@@ -197,7 +199,7 @@
   {{ explain_block(alert.why_text) }}
   <div class="alert-row__actions">
     {% if can_resolve and alert.status == 'abierta' %}
-    {{ button(copy.ACK, "secondary", size="sm", attrs={"data-ack": alert.id}) }}
+    {{ button(copy.ACK, "secondary", size="sm", attrs={"data-ack": alert.id, "data-busy": "acknowledging"}) }}
     {% endif %}
     {{ button(alert.detail, "link", href=alert.href, size="sm") }}
   </div>
@@ -253,7 +255,15 @@
 {# ---------- Corte 3D de la mina (Plan 27.5) ---------- #}
 {% macro mine3d(url, cards=[], mode="live", zone_target='') -%}
 <div class="mine3d-wrap">
-  <div class="mine3d" id="mina3d-{{ mode }}" data-mine3d="{{ mode }}" data-url="{{ url }}" data-open-label="{{ copy.MINE3D.open_zone }}"{% if zone_target %} data-zone-target="{{ zone_target }}"{% endif %} hx-preserve="true">
+  <div class="mine3d" id="mina3d-{{ mode }}" data-mine3d="{{ mode }}" data-url="{{ url }}" data-open-label="{{ copy.MINE3D.open_zone }}"{% if zone_target %} data-zone-target="{{ zone_target }}"{% endif %} hx-preserve="true"
+       data-label-spin="{{ copy.MINE3D.spin }}" data-label-spin-on="{{ copy.MINE3D.spin_on }}" data-label-zoom-in="{{ copy.MINE3D.zoom_in }}" data-label-zoom-out="{{ copy.MINE3D.zoom_out }}" data-label-reset="{{ copy.MINE3D.reset }}" data-label-2d="{{ copy.MINE3D.view_2d }}" data-controls-label="{{ copy.MINE3D.controls }}">
+    <div class="mine3d__toolbar" role="toolbar" aria-label="{{ copy.MINE3D.controls }}">
+      <button type="button" class="btn btn-light border btn-icon" data-mine-spin aria-pressed="false" aria-label="{{ copy.MINE3D.spin }}" title="{{ copy.MINE3D.spin }}">{{ icon("arrow-repeat", 18) }}</button>
+      <button type="button" class="btn btn-light border btn-icon" data-mine-zoom-in aria-label="{{ copy.MINE3D.zoom_in }}" title="{{ copy.MINE3D.zoom_in }}">{{ icon("plus-lg", 18) }}</button>
+      <button type="button" class="btn btn-light border btn-icon" data-mine-zoom-out aria-label="{{ copy.MINE3D.zoom_out }}" title="{{ copy.MINE3D.zoom_out }}">{{ icon("dash-lg", 18) }}</button>
+      <button type="button" class="btn btn-light border btn-icon" data-mine-reset aria-label="{{ copy.MINE3D.reset }}" title="{{ copy.MINE3D.reset }}">{{ icon("geo-alt", 18) }}</button>
+      <button type="button" class="btn btn-light border btn-icon" data-mine-2d aria-label="{{ copy.MINE3D.view_2d }}" title="{{ copy.MINE3D.view_2d }}">{{ icon("list", 18) }}</button>
+    </div>
     <div class="mine3d__stage"></div>
     <div class="mine3d__labels"></div>
     {% for k in ("normal", "vigilar", "actuar", "evacuar", "sin_datos") %}
@@ -284,16 +294,16 @@
 {% macro password_field(field_id, name, label, autocomplete="current-password", large=false, help='') -%}
 <div>
   <label class="form-label" for="{{ field_id }}">{{ label }}</label>
-  <div class="input-group">
+  <div class="input-group{% if large %} input-group-lg{% endif %}">
     <input class="form-control{% if large %} form-control-lg{% endif %}" type="password" id="{{ field_id }}" name="{{ name }}" autocomplete="{{ autocomplete }}" required{% if help %} aria-describedby="{{ field_id }}-help"{% endif %}>
-    <button class="btn btn-light border" type="button" data-password-toggle="{{ field_id }}" aria-pressed="false" aria-controls="{{ field_id }}" data-label-show="{{ copy.ACTIONS.show }}" data-label-hide="{{ copy.ACTIONS.hide }}">{{ copy.ACTIONS.show }}</button>
+    <button class="btn btn-light border btn-password-toggle" type="button" data-password-toggle="{{ field_id }}" aria-pressed="false" aria-controls="{{ field_id }}" aria-label="{{ copy.ACTIONS.show }}" data-label-show="{{ copy.ACTIONS.show }}" data-label-hide="{{ copy.ACTIONS.hide }}" data-icon-show="{{ ICONS['pass-show'] }}" data-icon-hide="{{ ICONS['pass-hide'] }}">{{ icon("pass-show", 20) }}</button>
   </div>
   {% if help %}<div class="form-text" id="{{ field_id }}-help">{{ help }}</div>{% endif %}
 </div>
 {%- endmacro %}
 
 {% macro date_shortcuts(from_id, to_id) -%}
-<div class="btn-group date-shortcuts" role="group">
+<div class="chip-row date-shortcuts" role="group">
   <button type="button" class="btn btn-light border" data-range-days="0" data-range-from="{{ from_id }}" data-range-to="{{ to_id }}">{{ copy.ACTIONS.today }}</button>
   <button type="button" class="btn btn-light border" data-range-days="7" data-range-from="{{ from_id }}" data-range-to="{{ to_id }}">{{ copy.ACTIONS.days_7 }}</button>
   <button type="button" class="btn btn-light border" data-range-days="30" data-range-from="{{ from_id }}" data-range-to="{{ to_id }}">{{ copy.ACTIONS.days_30 }}</button>
@@ -301,7 +311,7 @@
 {%- endmacro %}
 
 {% macro level_filter(name, selected=(), label='') -%}
-<div class="btn-group flex-wrap" role="group"{% if label %} aria-label="{{ label }}"{% endif %}>
+<div class="chip-row" role="group"{% if label %} aria-label="{{ label }}"{% endif %}>
   {% for k in ("vigilar", "actuar", "evacuar") %}
   <input type="checkbox" class="btn-check" name="{{ name }}" id="{{ name }}-{{ k }}" value="{{ k }}" autocomplete="off"{% if k in selected %} checked{% endif %}>
   <label class="btn btn-outline-primary" for="{{ name }}-{{ k }}">{{ icon(k|status_icon, 16) }}<span>{{ k|status_word }}</span></label>

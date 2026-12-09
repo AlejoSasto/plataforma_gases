@@ -91,9 +91,12 @@ def present_alert(alert: dict[str, Any]) -> dict[str, Any]:
         or alert.get("recommendation")
         or "revisar la ventilación y preparar la salida del personal"
     )
-    now_value = alert.get("now_value") or "—"
-    expected = alert.get("expected_value") or "—"
-    limit = alert.get("limit_value") or "—"
+    raw_now = alert.get("now_value")
+    raw_expected = alert.get("expected_value")
+    raw_limit = alert.get("limit_value")
+    now_value = raw_now if raw_now is not None else None
+    expected = raw_expected if raw_expected is not None else None
+    limit = raw_limit if raw_limit is not None else None
     minutes = alert.get("minutes")
     expected_at = alert.get("expected_at")
     if minutes is None and expected_at:
@@ -104,9 +107,9 @@ def present_alert(alert: dict[str, Any]) -> dict[str, Any]:
         gas=alert.get("gas_type") or "Gas",
         zone=alert.get("site_name") or alert.get("sensor_code") or "Zona",
         minutes=minutes,
-        now_value=str(now_value),
-        expected=str(expected),
-        limit=str(limit),
+        now_value="" if now_value is None else str(now_value),
+        expected="" if expected is None else str(expected),
+        limit="" if limit is None else str(limit),
         why=str(why).rstrip("."),
         action=str(action).rstrip("."),
         kind=kind if kind in {"anticipado", "confirmado"} else "confirmado",
@@ -125,9 +128,11 @@ def present_alert(alert: dict[str, Any]) -> dict[str, Any]:
         "status_ui": status_ui,
         "href": f"/avisos/{alert.get('id')}",
         "minutes": minutes,
-        "now_txt": str(now_value),
-        "expected_txt": str(expected),
-        "limit_txt": str(limit),
+        "now_txt": None if now_value is None else str(now_value),
+        "expected_txt": None if expected is None else str(expected),
+        "limit_txt": None if limit is None else str(limit),
+        "show_metrics": any(v is not None for v in (now_value, expected, limit)),
+        "show_expected": expected is not None,
         "why_text": str(why).rstrip("."),
         "action_text": str(action).rstrip("."),
     }
@@ -174,9 +179,23 @@ def chart_now_and_next(
             expected.append({"t": last_t.isoformat(), "v": last_v})
             band.append({"t": last_t.isoformat(), "lo": last_v, "hi": last_v})
         for q in qs:
+            if q.q50 is None:
+                continue
+            # No pintar relleno artificial en 0 cuando todo el tramo es cero plano
             ts = base + timedelta(minutes=int(q.horizon_min))
             expected.append({"t": ts.isoformat(), "v": q.q50})
             band.append({"t": ts.isoformat(), "lo": q.q10, "hi": q.q90})
+        # Si el pronóstico es solo ceros, no lo usamos (B12)
+        if expected and all(
+            (p.get("v") is None or float(p["v"]) == 0.0) for p in expected[1:] or expected
+        ):
+            vals = [float(p["v"]) for p in expected if p.get("v") is not None]
+            if vals and all(v == 0.0 for v in vals) and not measured:
+                expected = []
+                band = []
+            elif vals and all(v == 0.0 for v in vals) and measured:
+                expected = []
+                band = []
     sensor = db.query(Sensor).filter(Sensor.id == sensor_id).first()
     gas_code = sensor.gas_type if sensor else None
     thresholds = []
@@ -191,6 +210,14 @@ def chart_now_and_next(
                     "level": copy.status_key(row.level),
                 }
             )
+    if not expected:
+        # Últimas ~60 lecturas reales cuando no hay pronóstico usable (B12)
+        measured = []
+        for p in (points or [])[-60:]:
+            ts = _parse_ts(p.get("t"))
+            if ts is None:
+                continue
+            measured.append({"t": ts.isoformat(), "v": p.get("leyendo")})
     data_until = series.get("data_until") or ref.isoformat()
     return {
         "measured": measured,
@@ -202,7 +229,9 @@ def chart_now_and_next(
         "data_until": data_until,
         "data_until_label": format_datetime_short(_parse_ts(data_until) or ref),
         "empty_message": copy.CHART_EMPTY if not measured else None,
-        "no_forecast_message": copy.NO_MODEL if not expected else None,
+        "no_forecast_message": (
+            None if expected else copy.EMPTY.get("pronostico") or copy.NO_MODEL
+        ),
         "unit": series.get("unit") or "%",
         "gas": series.get("gas_type"),
         "has_forecast": bool(expected),

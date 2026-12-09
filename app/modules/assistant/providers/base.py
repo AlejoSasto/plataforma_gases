@@ -26,6 +26,7 @@ class LLMProvider(Protocol):
         tools: list[dict[str, Any]],
         pending: list[dict[str, Any]],
         correction: str | None,
+        draft: str | None = None,
     ) -> ProviderResult:
         """Una vuelta: o llamadas a herramientas, o el JSON final."""
 

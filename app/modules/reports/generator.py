@@ -11,6 +11,7 @@ from io import BytesIO
 from typing import Any, Optional
 
 from openpyxl import Workbook
+from openpyxl.chart import BarChart, Reference
 from openpyxl.styles import Alignment, Font, PatternFill
 from reportlab.lib.units import cm
 from sqlalchemy import func
@@ -23,6 +24,7 @@ from app.modules.reports import pdf_theme as theme
 from app.modules.sensors_ingestion.models import GasReading, Sensor
 from app.modules.stakeholders.service import alert_ids_visible_to_user
 from app.shared import copy
+from app.shared.formatting import display_site_name
 from app.shared.present import reliability_snapshot
 
 
@@ -75,7 +77,7 @@ def _level_pairs(levels: list[str]) -> list[tuple[str, int]]:
 def _site_pairs(names: list[str], limit: int = 8) -> list[tuple[str, int]]:
     counts: dict[str, int] = {}
     for name in names:
-        label = name or "Sin zona"
+        label = display_site_name(name) if name and str(name).lower() != "nan" else "Sin zona"
         counts[label] = counts.get(label, 0) + 1
     ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
     return ranked[:limit]
@@ -112,7 +114,6 @@ def _story_avisos(
     lead = copy.PDF_AVISOS_COUNT.format(n=len(rows)) if rows else copy.PDF_AVISOS_EMPTY
     story: list[Any] = [
         theme.paragraph(copy.GLANCE, "h2"),
-        theme.paragraph(copy.PDF_AVISOS_TITLE, "title"),
         theme.paragraph(lead),
         theme.paragraph(f"{start.strftime('%d/%m/%Y')} - {end.strftime('%d/%m/%Y')}", "muted"),
         theme.spacer(8),
@@ -161,10 +162,16 @@ def _alert_rows(db: Session, alerts: list[Alert]) -> list[dict[str, Any]]:
         hours = None
         if alert.resolved_at and alert.created_at:
             hours = (alert.resolved_at - alert.created_at).total_seconds() / 3600.0
+        site_raw = data.get("site_name")
+        site_label = (
+            display_site_name(site_raw)
+            if site_raw and str(site_raw).lower() != "nan"
+            else "Sin zona"
+        )
         rows.append(
             {
                 "level": data.get("level"),
-                "site": data.get("site_name") or "Sin zona",
+                "site": site_label,
                 "sensor": data.get("sensor_code") or "",
                 "status": data.get("status"),
                 "when": _when(data.get("created_at")),
@@ -252,8 +259,7 @@ def generate_resumen_pdf(
     rows = _alert_rows(db, alerts)
     snap = reliability_snapshot(db)
     gases = _gas_counts(db, start, end)
-    story = _story_avisos(rows, start, end)
-    story[0] = theme.paragraph(copy.PDF_GERENCIA_TITLE, "title")
+    story = _story_avisos(rows, start, end, zone_heading=copy.PDF_BY_ZONE)
     story.insert(
         1,
         theme.paragraph(
@@ -428,6 +434,130 @@ def _alerts_for_resumen(
     return filtered
 
 
+HOW_TO_SHEET = "Cómo leer"
+EXPORT_ROW_LIMIT = 200_000
+
+
+class ExportTooLargeError(Exception):
+    def __init__(self, count: int) -> None:
+        self.count = count
+        super().__init__(str(count))
+
+
+def _excel_workbook_meta(wb: Workbook, title: str) -> None:
+    wb.properties.title = title
+    wb.properties.creator = "Vigía"
+
+
+def _add_level_bar_chart(ws, header_row: int, data_end_row: int, *, anchor: str = "D7") -> None:
+    if data_end_row <= header_row:
+        return
+    chart = BarChart()
+    chart.type = "col"
+    chart.style = 10
+    chart.title = copy.REPORT_HOW_TO["chart_levels"]
+    chart.y_axis.majorUnit = 1
+    data = Reference(ws, min_col=2, min_row=header_row, max_row=data_end_row)
+    cats = Reference(ws, min_col=1, min_row=header_row + 1, max_row=data_end_row)
+    chart.add_data(data, titles_from_data=True)
+    chart.set_categories(cats)
+    chart.legend = None
+    ws.add_chart(chart, anchor)
+
+
+def _add_how_to_sheet(
+    wb: Workbook,
+    *,
+    book_title: str,
+    period_line: str,
+    columns: list[tuple[str, str]],
+    filters_line: str | None = None,
+) -> None:
+    generated = datetime.now(timezone.utc).strftime("%d/%m/%Y %H:%M UTC")
+    wh = wb.create_sheet(HOW_TO_SHEET)
+    row = 1
+    wh.cell(row, 1, copy.REPORT_HOW_TO["title"]).font = Font(bold=True, size=14)
+    row += 2
+    wh.cell(row, 1, book_title)
+    row += 2
+    wh.cell(row, 1, period_line)
+    row += 2
+    if filters_line:
+        wh.cell(row, 1, copy.REPORT_HOW_TO["filters_label"]).font = Font(bold=True)
+        row += 1
+        wh.cell(row, 1, filters_line)
+        wh.cell(row, 1).alignment = Alignment(wrap_text=True)
+        row += 2
+    wh.cell(row, 1, copy.REPORT_HOW_TO["columns_title"]).font = Font(bold=True)
+    row += 1
+    wh.cell(row, 1, "Columna").font = Font(bold=True)
+    wh.cell(row, 2, "Significado").font = Font(bold=True)
+    row += 1
+    for col_name, desc in columns:
+        wh.cell(row, 1, col_name)
+        wh.cell(row, 2, desc)
+        wh.cell(row, 2).alignment = Alignment(wrap_text=True, vertical="top")
+        row += 1
+    row += 1
+    wh.cell(row, 1, copy.SUPPORT_NOTE).alignment = Alignment(wrap_text=True)
+    row += 2
+    wh.cell(row, 1, copy.REPORT_HOW_TO["generated"].format(fecha=generated))
+
+
+def _write_datos_table(
+    wb: Workbook,
+    headers: list[str],
+    row_values: list[list[Any]],
+    *,
+    header_fill: PatternFill,
+    header_font: Font,
+) -> None:
+    from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.table import Table, TableStyleInfo
+
+    wd = wb.create_sheet("Datos")
+    for col, h in enumerate(headers, 1):
+        cell = wd.cell(1, col, h)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(wrap_text=True, vertical="center")
+    last_row = 1
+    for i, values in enumerate(row_values, 2):
+        for col, val in enumerate(values, 1):
+            wd.cell(i, col, val)
+        last_row = i
+    if last_row < 2:
+        last_row = 2
+        wd.cell(2, 1, "—")
+    wd.freeze_panes = "A2"
+    ref = f"A1:{get_column_letter(len(headers))}{last_row}"
+    table = Table(displayName="VigiaDatos", ref=ref)
+    table.tableStyleInfo = TableStyleInfo(
+        name="TableStyleMedium7",
+        showFirstColumn=False,
+        showLastColumn=False,
+        showRowStripes=True,
+        showColumnStripes=False,
+    )
+    wd.add_table(table)
+    for col in range(1, len(headers) + 1):
+        letter = get_column_letter(col)
+        max_len = len(headers[col - 1])
+        for row_i in range(2, last_row + 1):
+            val = wd.cell(row_i, col).value
+            if val is not None:
+                max_len = max(max_len, len(str(val)[:80]))
+        wd.column_dimensions[letter].width = min(max(max_len + 2, 10), 50)
+    date_col = headers.index("Fecha") + 1 if "Fecha" in headers else 0
+    if date_col:
+        for row_i in range(2, last_row + 1):
+            wd.cell(row_i, date_col).number_format = "dd/mm/yyyy hh:mm"
+    dt_col = headers.index("Fecha y hora") + 1 if "Fecha y hora" in headers else 0
+    if dt_col:
+        for row_i in range(2, last_row + 1):
+            wd.cell(row_i, dt_col).number_format = "dd/mm/yyyy hh:mm"
+
+
 def generate_resumen_ejecutivo(
     db: Session,
     start: datetime,
@@ -445,8 +575,10 @@ def generate_resumen_ejecutivo(
     ws.title = "Resumen"
     from app.shared.design_tokens import BRAND_REPORT
 
-    header_fill = PatternFill("solid", fgColor=BRAND_REPORT["water"].lstrip("#"))
-    header_font = Font(bold=True, color="FFFFFF")
+    header_fill = PatternFill("solid", fgColor=BRAND_REPORT["brand_soft"].lstrip("#"))
+    header_font = Font(bold=True, color=BRAND_REPORT["brand"].lstrip("#"))
+    header_fill_dark = PatternFill("solid", fgColor=BRAND_REPORT["water"].lstrip("#"))
+    header_font_light = Font(bold=True, color="FFFFFF")
     ws["A1"] = "Vigía · Resumen para gerencia"
     ws["A1"].font = Font(bold=True, size=14, color=BRAND_REPORT["water"].lstrip("#"))
     ws["A2"] = f"Periodo: {start.date().isoformat()} a {end.date().isoformat()}"
@@ -455,28 +587,34 @@ def generate_resumen_ejecutivo(
     ws["A4"] = f"Tiempo hasta cerrar (h): {avg_h if avg_h is not None else 'Sin dato'}"
     ws.freeze_panes = "A7"
 
-    by_level: dict[str, int] = {}
     by_site: dict[str, int] = {}
     for a in alerts:
-        by_level[a.level] = by_level.get(a.level, 0) + 1
         d = alerts_service.alert_to_dict(db, a)
-        site = d.get("site_name") or "Sin dato"
+        site_raw = d.get("site_name")
+        site = (
+            display_site_name(site_raw)
+            if site_raw and str(site_raw).lower() != "nan"
+            else "Sin zona"
+        )
         by_site[site] = by_site.get(site, 0) + 1
 
+    level_pairs = _level_pairs([str(a.level) for a in alerts])
     ws["A6"] = "Alertas por nivel"
     ws["A6"].font = Font(bold=True)
-    ws.append([])  # won't work well - use cells
-    row = 7
-    ws.cell(row, 1, "Nivel")
-    ws.cell(row, 2, "Cantidad")
+    header_row = 7
+    ws.cell(header_row, 1, "Nivel")
+    ws.cell(header_row, 2, "Cantidad")
     for c in (1, 2):
-        ws.cell(row, c).fill = header_fill
-        ws.cell(row, c).font = header_font
-    row = 8
-    for level, count in sorted(by_level.items(), key=lambda x: -x[1]):
-        ws.cell(row, 1, level)
+        ws.cell(header_row, c).fill = header_fill_dark
+        ws.cell(header_row, c).font = header_font_light
+    row = header_row + 1
+    level_data_end = header_row
+    for word, count in level_pairs:
+        ws.cell(row, 1, word)
         ws.cell(row, 2, count)
+        level_data_end = row
         row += 1
+    _add_level_bar_chart(ws, header_row, level_data_end)
 
     row += 1
     ws.cell(row, 1, "Alertas por sitio")
@@ -485,21 +623,24 @@ def generate_resumen_ejecutivo(
     ws.cell(row, 1, "Sitio")
     ws.cell(row, 2, "Cantidad")
     for c in (1, 2):
-        ws.cell(row, c).fill = header_fill
-        ws.cell(row, c).font = header_font
+        ws.cell(row, c).fill = header_fill_dark
+        ws.cell(row, c).font = header_font_light
     row += 1
     for site, count in sorted(by_site.items(), key=lambda x: -x[1]):
         ws.cell(row, 1, site)
         ws.cell(row, 2, count)
         row += 1
+    ws.sheet_view.showGridLines = False
 
-    # Hoja detalle
-    wd = wb.create_sheet("Alertas")
+    from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.table import Table, TableStyleInfo
+
+    wd = wb.create_sheet("Datos")
     headers = [
         "ID",
         "Nivel",
-        "Sitio",
-        "Sensor",
+        "Zona",
+        "Equipo",
         "Gas",
         "Estado",
         "Fecha",
@@ -510,22 +651,50 @@ def generate_resumen_ejecutivo(
         cell = wd.cell(1, col, h)
         cell.fill = header_fill
         cell.font = header_font
-        cell.alignment = Alignment(wrap_text=True)
+        cell.alignment = Alignment(wrap_text=True, vertical="center")
+    last_row = 1
     for i, a in enumerate(alerts, 2):
         d = alerts_service.alert_to_dict(db, a)
         created = d["created_at"]
-        created_s = (
-            created.isoformat() if hasattr(created, "isoformat") else str(created)
+        site_raw = d.get("site_name")
+        site_label = (
+            display_site_name(site_raw)
+            if site_raw and str(site_raw).lower() != "nan"
+            else ""
         )
         wd.cell(i, 1, d["id"])
-        wd.cell(i, 2, d["level"])
-        wd.cell(i, 3, d.get("site_name") or "")
+        wd.cell(i, 2, copy.status_word(copy.status_key(str(d.get("level") or ""))))
+        wd.cell(i, 3, site_label)
         wd.cell(i, 4, d.get("sensor_code") or "")
         wd.cell(i, 5, d.get("gas_type") or "")
-        wd.cell(i, 6, d["status"])
-        wd.cell(i, 7, created_s)
+        wd.cell(i, 6, theme.state_word(d["status"]))
+        wd.cell(i, 7, created)
+        wd.cell(i, 7).number_format = "dd/mm/yyyy hh:mm"
         wd.cell(i, 8, d.get("message") or "")
         wd.cell(i, 9, d.get("recommendation") or "")
+        last_row = i
+    if last_row < 2:
+        last_row = 2
+        wd.cell(2, 1, "—")
+    wd.freeze_panes = "A2"
+    ref = f"A1:{get_column_letter(len(headers))}{last_row}"
+    table = Table(displayName="VigiaDatos", ref=ref)
+    table.tableStyleInfo = TableStyleInfo(
+        name="TableStyleMedium7",
+        showFirstColumn=False,
+        showLastColumn=False,
+        showRowStripes=True,
+        showColumnStripes=False,
+    )
+    wd.add_table(table)
+    for col in range(1, len(headers) + 1):
+        letter = get_column_letter(col)
+        max_len = len(headers[col - 1])
+        for row_i in range(2, last_row + 1):
+            val = wd.cell(row_i, col).value
+            if val is not None:
+                max_len = max(max_len, len(str(val)[:80]))
+        wd.column_dimensions[letter].width = min(max(max_len + 2, 10), 50)
 
     # Tendencia gases (conteo lecturas por gas_type en periodo)
     wt = wb.create_sheet("Tendencia_gases")
@@ -560,6 +729,161 @@ def generate_resumen_ejecutivo(
     for i, (rec, cnt) in enumerate(sorted(rec_counts.items(), key=lambda x: -x[1]), 2):
         wr.cell(i, 1, rec)
         wr.cell(i, 2, cnt)
+
+    period_line = f"Periodo: {start.date().isoformat()} a {end.date().isoformat()}"
+    _add_how_to_sheet(
+        wb,
+        book_title="Resumen para gerencia",
+        period_line=period_line,
+        columns=copy.REPORT_EJECUTIVO_DATOS_COLUMNS,
+    )
+    _excel_workbook_meta(wb, "Resumen para gerencia")
+    wb.active = wb.index(wb["Resumen"])
+
+    buf = BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def generate_tablero_xlsx(
+    db: Session,
+    user,
+    *,
+    site_id: int | None = None,
+    hours: int | None = None,
+    desde: str | None = None,
+    hasta: str | None = None,
+    gas: str | None = None,
+) -> bytes:
+    """Excel del tablero con lecturas y avisos del periodo filtrado."""
+    from app.modules.dashboard import tablero_service
+    from app.modules.sensors_ingestion.models import Site
+    from app.shared.formatting import display_sensor_code
+    from app.shared.gas_catalog import display_gas
+
+    ids = tablero_service._filter_ids(db, tablero_service._sensor_ids(db, user), site_id=site_id)
+    d0, d1, _mode = tablero_service.resolve_range(db, ids, desde=desde, hasta=hasta, hours=hours)
+    if d0 is None or d1 is None or not ids:
+        raise ValueError("empty")
+
+    gas_codes = tablero_service.parse_gas_filter(gas)
+    read_q = (
+        db.query(
+            GasReading.tiempo_inicio,
+            Site.name,
+            Sensor.code,
+            Sensor.gas_type,
+            GasReading.leyendo,
+            Sensor.unit,
+        )
+        .join(Sensor, Sensor.id == GasReading.sensor_id)
+        .join(Site, Site.id == Sensor.site_id)
+        .filter(
+            GasReading.sensor_id.in_(ids),
+            GasReading.tiempo_inicio >= d0,
+            GasReading.tiempo_inicio <= d1,
+        )
+    )
+    if gas_codes:
+        read_q = read_q.filter(Sensor.gas_type.in_(gas_codes))
+    total_rows = read_q.count()
+    if total_rows > EXPORT_ROW_LIMIT:
+        raise ExportTooLargeError(total_rows)
+
+    readings = (
+        read_q.order_by(GasReading.tiempo_inicio.desc()).limit(EXPORT_ROW_LIMIT).all()
+    )
+    alert_q = db.query(Alert).filter(
+        Alert.sensor_id.in_(ids),
+        Alert.created_at >= d0,
+        Alert.created_at <= d1,
+    )
+    if gas_codes:
+        alert_q = alert_q.join(Sensor, Sensor.id == Alert.sensor_id).filter(
+            Sensor.gas_type.in_(gas_codes)
+        )
+    alerts = alert_q.order_by(Alert.created_at.desc()).all()
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Resumen"
+    from app.shared.design_tokens import BRAND_REPORT
+
+    header_fill = PatternFill("solid", fgColor=BRAND_REPORT["brand_soft"].lstrip("#"))
+    header_font = Font(bold=True, color=BRAND_REPORT["brand"].lstrip("#"))
+    header_fill_dark = PatternFill("solid", fgColor=BRAND_REPORT["water"].lstrip("#"))
+    header_font_light = Font(bold=True, color="FFFFFF")
+
+    ws["A1"] = "Vigía · Datos del tablero"
+    ws["A1"].font = Font(bold=True, size=14, color=BRAND_REPORT["water"].lstrip("#"))
+    ws["A2"] = f"Periodo: {d0.date().isoformat()} a {d1.date().isoformat()}"
+    ws["A3"] = f"Lecturas: {total_rows}"
+    ws["A4"] = f"Avisos: {len(alerts)}"
+    ws.freeze_panes = "A7"
+
+    level_pairs = _level_pairs([str(a.level) for a in alerts])
+    ws["A6"] = "Avisos por nivel"
+    ws["A6"].font = Font(bold=True)
+    header_row = 7
+    ws.cell(header_row, 1, "Nivel")
+    ws.cell(header_row, 2, "Cantidad")
+    for c in (1, 2):
+        ws.cell(header_row, c).fill = header_fill_dark
+        ws.cell(header_row, c).font = header_font_light
+    row = header_row + 1
+    level_data_end = header_row
+    for word, count in level_pairs:
+        ws.cell(row, 1, word)
+        ws.cell(row, 2, count)
+        level_data_end = row
+        row += 1
+    _add_level_bar_chart(ws, header_row, level_data_end)
+    ws.sheet_view.showGridLines = False
+
+    datos_rows: list[list[Any]] = []
+    for ts, site_name, sensor_code, gas_type, valor, unit in readings:
+        site_label = (
+            display_site_name(site_name)
+            if site_name and str(site_name).lower() != "nan"
+            else ""
+        )
+        datos_rows.append(
+            [
+                ts,
+                site_label,
+                display_sensor_code(sensor_code) if sensor_code else "",
+                display_gas(str(gas_type)) if gas_type else "",
+                valor,
+                unit or "",
+            ]
+        )
+    _write_datos_table(
+        wb,
+        ["Fecha y hora", "Zona", "Equipo", "Gas", "Valor", "Unidad"],
+        datos_rows,
+        header_fill=header_fill,
+        header_font=header_font,
+    )
+
+    site_label = "Todas las zonas"
+    if site_id is not None:
+        site_row = db.query(Site.name).filter(Site.id == site_id).first()
+        if site_row and site_row[0]:
+            site_label = display_site_name(site_row[0])
+    gas_label = ", ".join(display_gas(g) for g in gas_codes) if gas_codes else "Todos"
+    filters_line = (
+        f"Zona: {site_label}; Gas: {gas_label}; "
+        f"Periodo: {d0.date().isoformat()} a {d1.date().isoformat()}"
+    )
+    _add_how_to_sheet(
+        wb,
+        book_title="Datos del tablero",
+        period_line=f"Periodo: {d0.date().isoformat()} a {d1.date().isoformat()}",
+        columns=copy.TABLERO_EXPORT_DATOS_COLUMNS,
+        filters_line=filters_line,
+    )
+    _excel_workbook_meta(wb, "Datos del tablero")
+    wb.active = wb.index(wb["Resumen"])
 
     buf = BytesIO()
     wb.save(buf)

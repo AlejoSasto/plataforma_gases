@@ -383,3 +383,77 @@ def test_golden_routes_tools() -> None:
 @pytest.mark.live_llm
 def test_live_llm_marked() -> None:
     pytest.skip("proveedor real, fuera de la suite")
+
+
+def test_gemini_contents_correction_uses_draft() -> None:
+    from app.modules.assistant.providers import gemini as gem
+
+    contents = gem._contents(
+        [{"role": "user", "content": "Hola"}],
+        pending=[],
+        correction="Responde solo con JSON",
+        draft='{"reply":"hola","in_scope":true,"include":[]}',
+    )
+    roles = [item["role"] for item in contents]
+    assert roles == ["user", "model", "user"]
+    assert all(a != b or a != "user" for a, b in zip(roles, roles[1:]))
+
+
+def test_gemini_contents_preserves_thought_signature() -> None:
+    from app.modules.assistant.providers import gemini as gem
+
+    pending = [
+        {
+            "name": "resumen_estado",
+            "args": {},
+            "response": {"n": 0},
+            "model_part": {
+                "functionCall": {"name": "resumen_estado", "args": {}, "id": "call_1"},
+                "thoughtSignature": "sig-abc",
+            },
+            "call_id": "call_1",
+        }
+    ]
+    contents = gem._contents(
+        [{"role": "user", "content": "Estado"}],
+        pending=pending,
+        correction=None,
+        draft=None,
+    )
+    model_parts = contents[1]["parts"]
+    assert model_parts[0]["thoughtSignature"] == "sig-abc"
+    assert contents[2]["parts"][0]["functionResponse"]["id"] == "call_1"
+
+
+def test_gemini_default_model_chain() -> None:
+    from app.modules.assistant.providers.gemini import DEFAULT_MODELS
+
+    assert DEFAULT_MODELS[0] == "gemini-4-hydrogen"
+    assert "gemini-3.8-flash" in DEFAULT_MODELS
+    assert "gemini-3.5-flash-lite" in DEFAULT_MODELS
+
+
+def test_fast_path_plain_text_without_tools(db: Session) -> None:
+    zone = site(db, name="Zona P26 hola")
+    user = user_with_role(
+        db, email="p26.hola@example.com", password=PASSWORD, full_name="Op", role_name="operador", site_ids=[zone.id]
+    )
+    fake = FakeProvider(script=[{"text": "Hola, ¿en qué te ayudo con los gases?"}])
+    result = run_turn(db, user, [{"role": "user", "content": "Hola"}], provider=fake)
+    assert fake.calls == 1
+    assert "Hola" in result["reply"]
+    assert result["in_scope"] is True
+
+
+def test_fake_excel_formato() -> None:
+    fake = FakeProvider()
+    tools = [{"name": "generar_informe", "description": "x", "parameters": {}}]
+    result = fake.generate(
+        system="",
+        messages=[{"role": "user", "content": "Exporta a Excel los avisos de noviembre de 2024"}],
+        tools=tools,
+        pending=[],
+        correction=None,
+    )
+    assert result.calls
+    assert result.calls[0]["args"]["formato"] == "xlsx"

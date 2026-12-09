@@ -49,6 +49,18 @@ def test_no_cdn_jquery_chartjs_inter_theme() -> None:
 
 
 @pytest.mark.plan18
+def test_sin_hx_vals_js_eval() -> None:
+    """B5: hx-vals='js:…' viola CSP (unsafe-eval)."""
+    hits: list[str] = []
+    templates = ROOT / "app" / "templates"
+    for path in templates.rglob("*.html"):
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        if "hx-vals='js:" in text or 'hx-vals="js:' in text:
+            hits.append(str(path.relative_to(ROOT)))
+    assert hits == []
+
+
+@pytest.mark.plan18
 def test_bootstrap_only_from_local_vendor() -> None:
     hits: list[str] = []
     for path in _own_files():

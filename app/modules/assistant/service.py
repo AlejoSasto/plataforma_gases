@@ -27,11 +27,15 @@ from app.modules.catalog.models import AppSetting
 from app.modules.users.models import User
 from app.shared.access import canonical_role
 from app.shared.copy import (
+    ASK_DOWNLOAD_PDF,
+    ASK_DOWNLOAD_XLSX,
     ASK_HISTORIC,
     ASK_LIVE,
+    ASK_MANUAL_LINK,
     ASK_OFF_TOPIC,
     ASK_PROTOCOL,
     ASK_SAFETY,
+    ASK_SOURCE_LABELS,
 )
 from ml_core.forecasting.explain.language import forbidden_in
 
@@ -205,12 +209,14 @@ def _blocks(
     for report in reports:
         if str(report.get("report_id")) not in wanted:
             continue
+        fmt = str(report.get("format") or "pdf").lower()
+        download_title = ASK_DOWNLOAD_XLSX if fmt == "xlsx" else ASK_DOWNLOAD_PDF
         blocks.append(
             {
                 "type": "report",
                 "report_id": report.get("report_id"),
-                "format": report.get("format") or "pdf",
-                "title": report.get("title") or "Informe",
+                "format": fmt,
+                "title": download_title,
                 "download_url": report.get("download_url"),
             }
         )
@@ -227,10 +233,11 @@ def _blocks(
                 continue
             blocks.append({"type": "link", "title": f"Ver aviso {aviso}", "url": f"/avisos/{aviso}"})
         for fragment in item["response"].get("fragmentos") or []:
+            section = fragment.get("titulo") or "Manual"
             blocks.append(
                 {
                     "type": "manual",
-                    "title": fragment.get("titulo") or "Manual",
+                    "title": ASK_MANUAL_LINK.format(title=section),
                     "url": fragment.get("url") or "/ayuda",
                 }
             )
@@ -297,9 +304,11 @@ def _sources(evidence: list[dict[str, Any]]) -> list[dict[str, Any]]:
             rows = len(response["avisos"])
         if rows is None and isinstance(response.get("equipos"), list):
             rows = len(response["equipos"])
+        name = item["name"]
         sources.append(
             {
-                "tool": item["name"],
+                "tool": name,
+                "label": ASK_SOURCE_LABELS.get(name, name),
                 "params": item.get("args") or {},
                 "rows": int(rows or 0),
             }
@@ -358,7 +367,13 @@ def _save(
         short = short[:137] + "…"
     details = f"preguntó: {short}"
     if any(item["name"] == "generar_informe" and not item["response"].get("error") for item in evidence):
-        details += " y generó un informe PDF"
+        formats = {
+            str(item["response"].get("format") or "pdf")
+            for item in evidence
+            if item["name"] == "generar_informe" and not item["response"].get("error")
+        }
+        label = "Excel" if formats == {"xlsx"} else ("PDF/Excel" if len(formats) > 1 else "PDF")
+        details += f" y generó un informe {label}"
     record_audit(
         db,
         action="assistant.ask",
@@ -439,6 +454,7 @@ def _run_turn_body(
     pending: list[dict[str, Any]] = []
     ctx: dict[str, Any] = {"evidence": [], "charts": {}, "reports": [], "series": {}}
     correction: str | None = None
+    draft: str | None = None
     grounded = True
     in_scope = True
     include: list[Any] = []
@@ -462,6 +478,7 @@ def _run_turn_body(
                 tools=tools,
                 pending=pending,
                 correction=correction,
+                draft=draft,
             )
         except ProviderUnavailable as exc:
             raise TurnFailure(503, "El asistente no está disponible sin conexión. Puedes usar los filtros de cada pantalla.") from exc
@@ -475,6 +492,7 @@ def _run_turn_body(
         if result.tokens:
             tokens += int(result.tokens)
         correction = None
+        draft = None
         if result.calls:
             if rounds >= MAX_ROUNDS:
                 break
@@ -496,7 +514,13 @@ def _run_turn_body(
                 payload["evidence_id"] = payload.get("evidence_id") or f"e_{len(evidence) + 1}"
                 if payload.get("data_until"):
                     data_until = str(payload["data_until"])
-                item = {"name": name, "args": args, "response": payload}
+                item: dict[str, Any] = {"name": name, "args": args, "response": payload}
+                if call.get("model_part"):
+                    item["model_part"] = call["model_part"]
+                if call.get("call_id"):
+                    item["call_id"] = call["call_id"]
+                if call.get("thought_signature"):
+                    item["thought_signature"] = call["thought_signature"]
                 evidence.append(item)
                 ctx["evidence"].append(payload)
                 pending.append(item)
@@ -510,10 +534,16 @@ def _run_turn_body(
         parsed = _parse_final(result.text)
         reply_tries += 1
         if parsed is None:
-            if reply_tries >= 2:
+            plain_text = (result.text or "").strip()
+            if plain_text and not evidence:
+                # Saludos u otras respuestas sin tools: no gastar otra llamada.
+                parsed = {"reply": plain_text, "in_scope": True, "include": []}
+            elif reply_tries >= 2:
                 raise TurnFailure(502, "No pude completar la consulta. Intenta de nuevo.")
-            correction = "Responde solo con el objeto JSON pedido, usando los resultados de las herramientas."
-            continue
+            else:
+                draft = result.text
+                correction = "Responde solo con el objeto JSON pedido, usando los resultados de las herramientas."
+                continue
         reply = str(parsed.get("reply") or "").strip()
         in_scope = bool(parsed.get("in_scope", True))
         include = list(parsed.get("include") or [])
@@ -528,6 +558,7 @@ def _run_turn_body(
         if bad:
             if ground_retries < 1:
                 ground_retries += 1
+                draft = result.text
                 correction = f"La cifra {bad} no está en los datos; corrige usando solo los resultados"
                 grounded = False
                 continue
@@ -538,6 +569,7 @@ def _run_turn_body(
         if plain and forbidden_in(reply):
             if language_retries < 1:
                 language_retries += 1
+                draft = result.text
                 correction = "Reformula la respuesta en lenguaje sencillo, sin términos técnicos, y sin cifras nuevas."
                 continue
             reply = _template(evidence, data_until)
@@ -562,6 +594,21 @@ def _run_turn_body(
             reply = _template(evidence, data_until)
             grounded = False
 
+    if in_scope:
+        # Si el modelo omite include, igual mostramos informes/gráficos generados en el turno.
+        include_ids = {str(item) for item in include}
+        for report in ctx["reports"]:
+            rid = report.get("report_id")
+            if rid is not None:
+                include_ids.add(str(rid))
+        for chart_id in ctx["charts"]:
+            include_ids.add(str(chart_id))
+        for item in evidence:
+            eid = item["response"].get("evidence_id")
+            # No auto-incluir buscar_manual: los títulos del manual confunden como botones.
+            if eid and item["name"] in {"buscar_avisos", "estadisticas_gas"}:
+                include_ids.add(str(eid))
+        include = list(include_ids)
     blocks = _blocks(include, evidence, ctx["charts"], ctx["reports"]) if in_scope else []
     turn_id = _save(
         db,

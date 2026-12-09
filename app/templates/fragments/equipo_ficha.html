@@ -1,0 +1,26 @@
+{% from "components/macros.html" import status_badge, chart, button %}
+<div class="modal-header">
+  <h2 class="modal-title fs-4" id="vg-modal-title">{{ copy.MODAL_UI.equipo_ficha_title }}</h2>
+  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ copy.ACTIONS.close }}"></button>
+</div>
+<div class="modal-body stack">
+  <div>
+    <strong>{{ sensor_code }}</strong>
+    <p class="mb-0 text-body-secondary">{{ copy.MODAL_UI.equipo_serial }}: <span class="font-mono">{{ serial }}</span> · {{ site_name }}</p>
+  </div>
+  <ul class="list-unstyled stack gap-2 mb-0">
+    {% for g in gases %}
+    <li class="d-flex flex-wrap align-items-center gap-2">
+      {{ status_badge(g.status_key, explain=false) }}
+      <span>{{ g.gas_type }}</span>
+      <span class="ms-auto reading">{{ g.now_txt }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="mb-0">{{ copy.MODAL_UI.equipo_last }}: <strong>{{ last_value }} {{ last_unit }}</strong>{% if last_age %} <span class="text-body-secondary">({{ last_age }})</span>{% endif %}</p>
+  {% if chart_payload %}{{ chart("now", data_json=chart_payload) }}{% endif %}
+</div>
+<div class="modal-footer">
+  <a class="btn btn-primary" href="/sensores/{{ focus_sensor_id }}">{{ copy.MODAL_UI.equipo_history }}</a>
+  <a class="btn btn-light border" href="/avisos?status=abierta{% if sensor.site_id %}&zona={{ sensor.site_id }}{% endif %}">{{ copy.MODAL_UI.equipo_alerts }}</a>
+</div>

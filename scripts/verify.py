@@ -156,9 +156,7 @@ def stage_dev_audit() -> int:
                     "WHERE kind = 'normativo' AND (article IS NULL OR article = '')"
                 )
             ).scalar()
-            demo = conn.execute(
-                text("SELECT count(*) FROM users WHERE email LIKE '%@example.com'")
-            ).scalar()
+            demo = conn.execute(text("SELECT count(*) FROM users WHERE email LIKE '%@example.com'")).scalar()
     except Exception as exc:  # noqa: BLE001
         print(f"DETENIDO dev-audit: {exc}")
         return 1

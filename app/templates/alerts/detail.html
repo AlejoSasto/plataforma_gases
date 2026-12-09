@@ -19,7 +19,7 @@
         {% set is_evacuar = alert.status_key == 'evacuar' %}
         <div class="d-flex flex-wrap gap-2">
           {% if alert.status == 'abierta' %}
-          {{ button(copy.ACK, "secondary", size="lg", attrs={"data-ack": alert.id}) }}
+          {{ button(copy.ACK, "secondary", size="lg", attrs={"data-ack": alert.id, "data-busy": "acknowledging"}) }}
           {% endif %}
           {{ button(copy.RESOLVE, "critical" if is_evacuar else "primary", size="lg", attrs={"data-bs-toggle": "modal", "data-bs-target": "#resolve-modal"}) }}
         </div>
@@ -38,7 +38,7 @@
               </div>
               <div class="modal-footer">
                 <button type="button" class="btn btn-light border" data-bs-dismiss="modal" data-modal-safe>{{ copy.ACTIONS.cancel }}</button>
-                {{ button(copy.RESOLVE, "critical" if is_evacuar else "primary", attrs={"data-resolve": alert.id, "data-requires-note": "true" if is_evacuar else "false"}) }}
+                {{ button(copy.RESOLVE, "critical" if is_evacuar else "primary", attrs={"data-resolve": alert.id, "data-requires-note": "true" if is_evacuar else "false", "data-busy": "closing"}) }}
               </div>
             </div>
           </div>

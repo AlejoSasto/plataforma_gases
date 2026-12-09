@@ -93,8 +93,14 @@
 @font-face { font-family: "IBM Plex Mono"; src: url("../fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-display: swap; }
 @font-face { font-family: "IBM Plex Mono"; src: url("../fonts/ibm-plex-mono-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; }
 
+@font-face { font-family: "Lora"; src: url("../fonts/lora/lora-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Lora"; src: url("../fonts/lora/lora-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Lora"; src: url("../fonts/lora/lora-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Lora"; src: url("../fonts/lora/lora-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Lora"; src: url("../fonts/lora/lora-latin-400-italic.woff2") format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
+
 :root {
-  /* Paleta base «Páramo» */
+  /* Paleta base «Bosque andino» (v3) */
   --c-niebla:     #F3F6F4;
   --c-blanco:     #FFFFFF;
   --c-roca:       #132420;
@@ -104,6 +110,10 @@
   --c-agua:       #0E5A6B;
   --c-agua-700:   #0A4452;
   --c-agua-50:    #E2F0F2;
+  --c-bosque:     #1F5A3D;
+  --c-bosque-700: #174630;
+  --c-bosque-800: #123A27;
+  --c-bosque-50:  #E4EFE8;
 
   /* Roles */
   --bg:            var(--c-niebla);
@@ -116,15 +126,17 @@
   --text:          var(--c-roca);
   --text-2:        var(--c-liquen);
   --text-3:        var(--c-frailejon);
-  --accent:        var(--c-agua);
-  --accent-hover:  var(--c-agua-700);
-  --accent-soft:   var(--c-agua-50);
+  --accent:        var(--c-bosque);
+  --accent-hover:  var(--c-bosque-700);
+  --accent-press:  var(--c-bosque-800);
+  --accent-soft:   var(--c-bosque-50);
   --accent-text:   #FFFFFF;
-  --focus:         var(--c-agua);
-  --focus-ring:    0 0 0 3px rgba(14, 90, 107, 0.35);
+  --focus:         var(--c-bosque);
+  --focus-ring:    0 0 0 2px var(--surface), 0 0 0 4px var(--c-bosque);
+  --link:          var(--c-bosque);
   --scrim:         rgba(19, 36, 32, 0.45);
 
-  --brand-bg:      var(--c-roca);
+  --brand-bg:      var(--c-bosque);
   --brand-text:    #E6ECE9;
   --brand-muted:   #A7B5AF;
   --brand-line:    #26312F;
@@ -137,8 +149,14 @@
   --rail-border:    var(--c-musgo);
   --rail-text:      var(--c-liquen);
   --rail-muted:     var(--c-frailejon);
-  --rail-active:    var(--c-agua);
-  --rail-active-bg: var(--c-agua-50);
+  --rail-active:    var(--c-bosque);
+  --rail-active-bg: var(--c-bosque-50);
+  --data-1:         var(--c-agua);
+  --data-2:         #5B7F3A;
+  --data-3:         #7A5C99;
+  --data-4:         #9A6B2F;
+  --data-5:         #3E6F8E;
+  --data-6:         #6B7A73;
 
   --chart-measured:  var(--c-roca);
   --chart-expected:  var(--c-agua);
@@ -163,60 +181,88 @@
   --mark-late:  #B08000;
   --mark-late-soft: #FDF3D3;
 
-  --shadow-1: 0 1px 2px rgba(19, 36, 32, 0.06), 0 1px 1px rgba(19, 36, 32, 0.04);
-  --shadow-2: 0 8px 20px rgba(19, 36, 32, 0.08), 0 2px 4px rgba(19, 36, 32, 0.05);
-  --shadow-float: 0 18px 44px rgba(19, 36, 32, 0.16), 0 4px 10px rgba(19, 36, 32, 0.06);
+  --shadow-1: 0 1px 2px rgb(19 36 32 / 0.06);
+  --shadow-2: 0 4px 16px rgb(19 36 32 / 0.10);
+  --shadow-float: 0 4px 16px rgb(19 36 32 / 0.10);
 
-  --tile-accent-a: #F1F8F9; --tile-accent-b: #D3E8EC;
+  --tile-accent-a: #E4EFE8; --tile-accent-b: #D6E0DA;
   --tile-neutral-a: #F6F8F7; --tile-neutral-b: #E1E8E4;
 
+  --font-title:   "Lora", Georgia, "Times New Roman", serif;
   --font-ui:      "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
-  --font-display: "IBM Plex Sans Condensed", "IBM Plex Sans", "Segoe UI", sans-serif;
-  --font-reading: var(--font-display);
+  --font-data:    "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-display: var(--font-title);
+  --font-reading: var(--font-title);
   --font-tech:    "IBM Plex Mono", ui-monospace, "Cascadia Mono", monospace;
 
   --fs-kiosk:   3.5rem;    --lh-kiosk:   1.07;
-  --fs-display: 2.25rem;   --lh-display: 1.17;
-  --fs-h1:      1.75rem;   --lh-h1:      1.21;
-  --fs-h2:      1.25rem;   --lh-h2:      1.4;
-  --fs-h3:      1rem;      --lh-h3:      1.5;
-  --fs-body:    0.9375rem; --lh-body:    1.6;
+  --fs-display: 2.5rem;    --lh-display: 1.2;
+  --fs-h1:      1.75rem;   --lh-h1:      1.2;
+  --fs-h2:      1.375rem;  --lh-h2:      1.2;
+  --fs-h3:      1.125rem;  --lh-h3:      1.2;
+  --fs-lead:    1.0625rem;
+  --fs-body:    0.9375rem; --lh-body:    1.55;
   --fs-small:   0.8125rem; --lh-small:   1.54;
+  --fs-xs:      0.75rem;
   --fs-micro:   0.75rem;   --lh-micro:   1.33;
   --fs-read-xl: 3rem;
   --fs-read-l:  1.75rem;
   --fs-read-m:  1rem;
+  --lh-title: 1.2;
+  --lh-read: 1.7;
 
   --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600; --fw-bold: 700;
 
-  --sp-1: 4px;  --sp-2: 8px;  --sp-3: 12px; --sp-4: 16px; --sp-5: 20px;
-  --sp-6: 24px; --sp-8: 32px; --sp-10: 40px; --sp-12: 48px; --sp-16: 64px;
+  --sp-1: 4px;  --sp-2: 8px;  --sp-3: 12px; --sp-4: 16px; --sp-5: 24px;
+  --sp-6: 32px; --sp-7: 48px; --sp-8: 64px; --sp-10: 40px; --sp-12: 48px; --sp-16: 64px;
+  --page-max: 1320px;
+  --gutter: 16px;
 
-  --r-chip:  999px;
-  --r-ctrl:  6px;
-  --r-panel: 10px;
-  --r-sheet: 14px;
+  --r-none:  0;
+  --r-xs:    2px;
+  --r-chip:  4px;
+  --r-ctrl:  4px;
+  --r-panel: 4px;
+  --r-sheet: 4px;
+  --r-round: 50%;
 
   --dur-fast: 120ms; --dur: 180ms; --ease: cubic-bezier(.2,.7,.2,1);
 
-  --rail-w: 248px; --rail-w-collapsed: 72px; --topbar-h: 56px; --content-max: 1360px;
+  --rail-w: 268px; --rail-w-collapsed: 72px; --topbar-h: 56px; --content-max: var(--page-max);
   --bp-tablet: 640px;
   --bp-desk: 1100px;
 }
+
+@media (min-width: 768px)  { :root { --gutter: 24px; } }
+@media (min-width: 1200px) { :root { --gutter: 32px; } }
+
+h1, h2, h3, .h1, .h2, .h3, .card-title, .modal-title, .page-head__title, .display {
+  font-family: var(--font-title);
+  font-weight: 600;
+  line-height: var(--lh-title);
+  letter-spacing: -0.005em;
+  text-wrap: balance;
+}
+h4, h5, h6, .h4, .h5, .h6 { font-family: var(--font-ui); font-weight: 600; }
+.num, td.num, .kpi__value, .metric__value, .table-vigia td {
+  font-family: var(--font-data);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.ayuda-texto, .ayuda-page .prose { font-family: var(--font-title); line-height: var(--lh-read); max-width: 68ch; }
 
 [data-theme="sala"] {
   --bg: #0E1214; --surface: #141A1C; --surface-2: #1B2326; --surface-sunk: #0A0D0E;
   --border: #26312F; --border-strong: #34433F; --border-field: #6E827A;
   --text: #E6ECE9; --text-2: #A7B5AF; --text-3: #8A9A93;
-  --accent: #7CC3CF; --accent-hover: #A2D6DE; --accent-soft: #15302F; --accent-text: #0E1214;
-  --focus: #7CC3CF;
-  --focus-ring: 0 0 0 3px rgba(124, 195, 207, 0.45);
+  --accent: #7FC8A0; --accent-hover: #8FD1AC; --accent-soft: #17302A; --accent-text: #0E1214;
+  --focus: #7FC8A0;
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px #7FC8A0;
   --rail-bg: #0A0D0E; --rail-border: #1E2826; --rail-text: #A7B5AF; --rail-muted: #8A9A93;
-  --rail-active: #7CC3CF; --rail-active-bg: #15302F;
+  --rail-active: #7FC8A0; --rail-active-bg: #17302A;
   --chart-measured: #E6ECE9; --chart-expected: #7CC3CF;
   --chart-band: rgba(124, 195, 207, 0.18); --chart-grid: #222C2A;
   --tech-bg: #1B2326; --tech-border: #34433F; --tech-text: #A7B5AF;
-  --brand-bg: #0A0D0E; --brand-text: #E6ECE9; --brand-muted: #A7B5AF;
+  --brand-bg: #17302A; --brand-text: #E6ECE9; --brand-muted: #A7B5AF;
 
   --st-normal:   #3DBE80; --st-normal-soft:   #10281C; --st-normal-ink:   #86E0B3;
   --st-vigilar:  #F5C842; --st-vigilar-soft:  #2C220C; --st-vigilar-ink:  #F8D57A;
@@ -231,11 +277,11 @@
   --bg: #0E1214; --surface: #141A1C; --surface-2: #1B2326; --surface-sunk: #0A0D0E;
   --border: #26312F; --border-strong: #34433F; --border-field: #6E827A;
   --text: #E6ECE9; --text-2: #A7B5AF; --text-3: #8A9A93;
-  --accent: #7CC3CF; --accent-hover: #A2D6DE; --accent-soft: #15302F; --accent-text: #0E1214;
-  --focus: #7CC3CF;
-  --focus-ring: 0 0 0 3px rgba(124, 195, 207, 0.45);
+  --accent: #7FC8A0; --accent-hover: #8FD1AC; --accent-soft: #17302A; --accent-text: #0E1214;
+  --focus: #7FC8A0;
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px #7FC8A0;
   --rail-bg: #0A0D0E; --rail-border: #1E2826; --rail-text: #A7B5AF; --rail-muted: #8A9A93;
-  --rail-active: #7CC3CF; --rail-active-bg: #15302F;
+  --rail-active: #7FC8A0; --rail-active-bg: #17302A;
   --chart-measured: #E6ECE9; --chart-expected: #7CC3CF;
   --chart-band: rgba(124, 195, 207, 0.18); --chart-grid: #222C2A;
   --tech-bg: #1B2326; --tech-border: #34433F; --tech-text: #A7B5AF;

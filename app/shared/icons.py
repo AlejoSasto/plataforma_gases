@@ -27,6 +27,11 @@ ICONS: dict[str, str] = {
     "salir": "box-arrow-right",
     "menu": "list",
     "preguntar": "chat-dots",
+    "tablero": "bar-chart-line",
+    "mic": "mic",
+    "mic-mute": "mic-mute",
+    "pass-show": "eye",
+    "pass-hide": "eye-slash",
     "volver": "chevron-left",
     "abrir": "chevron-right",
     "descargar": "download",
@@ -68,6 +73,11 @@ ICONS: dict[str, str] = {
     "message-circle": "chat-dots",
     "chevron-left": "chevron-left",
     "chevron-right": "chevron-right",
+    "chevron-down": "chevron-down",
+    "arrow-repeat": "arrow-repeat",
+    "plus-lg": "plus-lg",
+    "dash-lg": "dash-lg",
+    "list": "list",
     "geo-alt": "geo-alt",
     # Estados (reservados)
     "st_normal": "check-circle-fill",
@@ -110,6 +120,7 @@ NAV_ICON = {
     "menu": "menu",
     "volver": "volver",
     "preguntar": "preguntar",
+    "tablero": "tablero",
 }
 
 STATUS_ICONS = frozenset(

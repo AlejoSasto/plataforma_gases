@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header, metric_big, empty_state, icon %}
+{% from "components/macros.html" import page_header, metric_big, empty_state, icon, button %}
 {% block page_title %}{{ copy.NAV.confiabilidad }}{% endblock %}
 {% block content %}
 {{ page_header(copy.NAV.confiabilidad, purpose=copy.PAGE_PURPOSE.confiabilidad, help_slug="confiabilidad") }}
@@ -19,9 +19,11 @@
 <div class="row g-4">
   <div class="col-12 col-md-4">
     {{ metric_big(snap.timely, copy.CONFIABILIDAD_UI.timely, snap.recall_phrase) }}
+    {{ button("i", "link", size="sm", attrs={"type": "button", "data-modal": "/fragmentos/metricas/recall", "aria-label": copy.MODAL_UI.metric_help_btn}) }}
   </div>
   <div class="col-12 col-md-4">
     {{ metric_big(copy.CONFIABILIDAD_UI.unit_min.format(n=snap.lead_avg) if snap.lead_avg is not none else "—", copy.CONFIABILIDAD_UI.lead, snap.lead_phrase) }}
+    {{ button("i", "link", size="sm", attrs={"type": "button", "data-modal": "/fragmentos/metricas/lead", "aria-label": copy.MODAL_UI.metric_help_btn}) }}
   </div>
   <div class="col-12 col-md-4">
     {{ metric_big(snap.missed, copy.CONFIABILIDAD_UI.missed, copy.CONFIABILIDAD_UI.missed_help) }}

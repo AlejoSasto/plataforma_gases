@@ -13,7 +13,23 @@ BATCH_SIZE = 5000
 
 
 def get_or_create_site(db: Session, name: str, description: str | None = None) -> Site:
-    site_name = (name or "").strip() or "SIN_SITIO"
+    from app.shared.gas_catalog import clean_text, normalize_site_name
+
+    cleaned = clean_text(name)
+    if cleaned is None:
+        # Numerar zonas sin nombre si ya hay alguna "Zona principal" / "Zona N"
+        existing = (
+            db.query(Site)
+            .filter(Site.name.ilike("Zona%"))
+            .order_by(Site.id.asc())
+            .all()
+        )
+        if not existing:
+            site_name = "Zona principal"
+        else:
+            site_name = f"Zona {len(existing) + 1}"
+    else:
+        site_name = normalize_site_name(cleaned)
     site = db.query(Site).filter(Site.name == site_name).first()
     if site is None:
         site = Site(name=site_name, description=description)

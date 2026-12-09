@@ -276,9 +276,48 @@ def _level_aliases(nivel: str) -> list[str]:
 def alert_to_dict(db: Session, alert: Alert) -> dict[str, Any]:
     sensor = db.query(Sensor).filter(Sensor.id == alert.sensor_id).first()
     site_name = None
+    now_value = None
+    expected_value = None
+    limit_value = None
     if sensor is not None:
         site = db.query(Site).filter(Site.id == sensor.site_id).first()
         site_name = display_site_name(site.name) if site else None
+        reading = None
+        if alert.gas_reading_id:
+            reading = db.query(GasReading).filter(GasReading.id == alert.gas_reading_id).first()
+        if reading is None:
+            reading = (
+                db.query(GasReading)
+                .filter(GasReading.sensor_id == alert.sensor_id)
+                .order_by(GasReading.tiempo_inicio.desc())
+                .first()
+            )
+        if reading is not None and reading.leyendo is not None:
+            now_value = reading.leyendo
+        try:
+            from app.modules.catalog import repository as catalog_repo
+
+            rows = catalog_repo.thresholds_for_gas(db, sensor.gas_type)
+            level_key = (alert.level or "").lower()
+            for row in rows:
+                if (row.level or "").lower() in {level_key, level_key.replace(" ", "_")}:
+                    limit_value = row.value
+                    break
+            if limit_value is None and rows:
+                limit_value = rows[0].value
+        except Exception:
+            limit_value = None
+        if alert.forecast_id:
+            fc = db.query(Forecast).filter(Forecast.id == alert.forecast_id).first()
+            if fc is not None and fc.quantiles:
+                qs = sorted(fc.quantiles, key=lambda q: abs(int(q.horizon_min) - 10))
+                if qs and qs[0].q50 is not None and float(qs[0].q50) != 0.0:
+                    expected_value = qs[0].q50
+                elif qs and qs[0].q50 is not None:
+                    # Evitar 0.0 de relleno: solo si hay más de un cuantil distinto
+                    vals = [q.q50 for q in fc.quantiles if q.q50 is not None]
+                    if vals and not all(float(v) == 0.0 for v in vals):
+                        expected_value = qs[0].q50
     ack_name = None
     if alert.acknowledged_by:
         who = db.query(User).filter(User.id == alert.acknowledged_by).first()
@@ -309,4 +348,9 @@ def alert_to_dict(db: Session, alert: Alert) -> dict[str, Any]:
         "human_handled": alert.human_handled,
         "closed_by": alert.closed_by,
         "source_file": _source_file(db, alert),
+        "now_value": now_value,
+        "expected_value": expected_value,
+        "limit_value": limit_value,
+        "show_metrics": any(v is not None for v in (now_value, expected_value, limit_value)),
+        "show_expected": expected_value is not None,
     }

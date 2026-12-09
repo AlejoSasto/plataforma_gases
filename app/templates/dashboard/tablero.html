@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% from "components/macros.html" import page_header, metric_big, empty_state %}
+{% block page_title %}{{ copy.NAV.tablero }}{% endblock %}
+{% block content %}
+{{ page_header(copy.NAV.tablero, purpose=copy.PAGE_PURPOSE.tablero, help_slug="tablero") }}
+
+<form id="filtros" class="filter-bar card card-vigia border-0 shadow-sm mb-4" method="get" action="/tablero">
+  <div class="card-body d-flex flex-wrap gap-3 align-items-end">
+    <input type="hidden" name="vista" value="{{ vista or 'tablero' }}">
+    <div>
+      <span class="form-label d-block">{{ copy.ACTIONS.period }}</span>
+      <div class="chip-row" role="group" aria-label="{{ copy.ACTIONS.period }}">
+        <a class="btn btn-sm btn-outline-primary{% if mode == 'ultimos' and hours == 24 %} active{% endif %}" href="/tablero?hours=24">{{ copy.TABLERO_UI.ultimos }}</a>
+        <a class="btn btn-sm btn-outline-primary{% if hours == 168 %} active{% endif %}" href="/tablero?hours=168">{{ copy.ACTIONS.days_7 }}</a>
+        <a class="btn btn-sm btn-outline-primary{% if hours == 720 %} active{% endif %}" href="/tablero?hours=720">{{ copy.ACTIONS.days_30 }}</a>
+      </div>
+    </div>
+    <div>
+      <span class="form-label d-block">{{ copy.TABLERO_UI.custom_period }}</span>
+      <div class="d-flex flex-wrap gap-2 align-items-center">
+        <div>
+          <label class="visually-hidden" for="desde">{{ copy.TABLERO_UI.from_date }}</label>
+          <input type="date" class="form-control form-control-sm" name="desde" id="desde" value="{{ desde or '' }}">
+        </div>
+        <div>
+          <label class="visually-hidden" for="hasta">{{ copy.TABLERO_UI.to_date }}</label>
+          <input type="date" class="form-control form-control-sm" name="hasta" id="hasta" value="{{ hasta or '' }}">
+        </div>
+      </div>
+    </div>
+    <div>
+      <label class="form-label" for="site_id">{{ copy.ACTIONS.zone }}</label>
+      <select class="form-select" name="site_id" id="site_id">
+        <option value="">{{ copy.TABLERO_UI.all_zones }}</option>
+        {% for s in sites %}
+        <option value="{{ s.id }}" {% if site_id|string == s.id|string %}selected{% endif %}>{{ s.name|nombre_zona }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="flex-grow-1">
+      <span class="form-label d-block">{{ copy.TABLERO_UI.gas_filter }}</span>
+      <input type="hidden" name="gas" id="gas_filter" value="{{ gas or '' }}">
+      <div class="d-flex flex-wrap gap-1" role="group" aria-label="{{ copy.TABLERO_UI.gas_filter }}">
+        {% for code, label in gas_chips %}
+        <button type="button" class="btn btn-sm {% if code in gas_selected %}btn-primary{% else %}btn-outline-secondary{% endif %} gas-chip" data-gas="{{ code }}">{{ label }}</button>
+        {% endfor %}
+      </div>
+    </div>
+    <button class="btn btn-primary" type="submit" data-busy="filtering">{{ copy.TABLERO_UI.apply }}</button>
+    <button type="button" class="btn btn-outline-primary" data-tablero-export data-nombre="vigia_tablero.xlsx" data-busy="preparing_report">{{ copy.TABLERO_UI.download_xlsx }}</button>
+  </div>
+</form>
+
+{% if kpis.empty %}
+  {{ empty_state("clock-history", copy.EMPTY.historial_title, copy.EMPTY.historial_text, "/tablero", copy.TABLERO_UI.see_ultimos) }}
+{% else %}
+{% if kpis.hasta_label %}
+<p class="text-body-secondary mb-3">{{ copy.FRESHNESS.historical_short.format(fecha=kpis.hasta_label) }}</p>
+{% endif %}
+<div class="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-3 mb-4">
+  <div class="col min-w-0">{{ metric_big(kpis.lecturas, copy.TABLERO_UI.lecturas, "") }}</div>
+  <div class="col min-w-0">{{ metric_big(kpis.avisos, copy.OPEN_ALERTS, "") }}</div>
+  <div class="col min-w-0">
+    {% set pico = kpis.pico %}
+    {{ metric_big((pico.valor ~ ' ' ~ (pico.unidad or '')) if pico and pico.valor is not none else '—', copy.TABLERO_UI.pico, (pico.gas if pico else '')) }}
+  </div>
+  <div class="col min-w-0">{{ metric_big(kpis.avisos_por_nivel.get('evacuar', 0), copy.RESUMEN_UI.kpi_evacuar, "") }}</div>
+</div>
+<div class="row g-3 mb-4">
+  <div class="col-lg-8 min-w-0">
+    <h2 class="h5 font-display mb-2">{{ copy.TABLERO_UI.chart_serie }}</h2>
+    <div class="chart card card-vigia border-0 shadow-sm" data-chart="tablero-serie" data-tablero-api="serie" role="img" aria-label="{{ copy.TABLERO_UI.chart_serie }}"></div>
+  </div>
+  <div class="col-lg-4 min-w-0">
+    <h2 class="h5 font-display mb-2">{{ copy.TABLERO_UI.chart_avisos }}</h2>
+    <div class="chart card card-vigia border-0 shadow-sm" data-chart="tablero-avisos" data-tablero-api="avisos-por-dia" data-kind="conteo" role="img" aria-label="{{ copy.TABLERO_UI.chart_avisos }}"></div>
+  </div>
+</div>
+<div class="row g-3 mb-4">
+  <div class="col-lg-8 min-w-0">
+    <h2 class="h5 font-display mb-2">{{ copy.TABLERO_UI.chart_calor }}</h2>
+    <div class="chart card card-vigia border-0 shadow-sm" data-chart="tablero-calor" data-tablero-api="calor" role="img" aria-label="{{ copy.TABLERO_UI.chart_calor }}"></div>
+  </div>
+  <div class="col-lg-4 min-w-0">
+    <h2 class="h5 font-display mb-2">{{ copy.TABLERO_UI.chart_ranking }}</h2>
+    <div class="chart card card-vigia border-0 shadow-sm" data-chart="tablero-ranking" data-tablero-api="ranking" data-kind="conteo" role="img" aria-label="{{ copy.TABLERO_UI.chart_ranking }}"></div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script src="/static/js/pages/tablero.js"></script>
+{% endblock %}

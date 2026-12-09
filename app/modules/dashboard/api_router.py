@@ -7,8 +7,15 @@ from typing import Annotated, Optional
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import JSONResponse, Response
 
 from app.modules.dashboard import service as dash_service
+from app.modules.reports.generator import (
+    EXPORT_ROW_LIMIT,
+    ExportTooLargeError,
+    generate_tablero_xlsx,
+)
+from app.shared import copy
 from app.shared.dependencies import CurrentUser, DbSession, require_permission
 
 router = APIRouter(prefix="/dashboard/api", tags=["dashboard"])
@@ -19,6 +26,152 @@ CanViewSites = Annotated[
     object,
     Depends(require_permission("predictions.view")),
 ]
+
+
+@router.get("/tablero/kpis")
+def api_tablero_kpis(
+    db: DbSession,
+    user: CurrentUser,
+    _: CanViewSites,
+    site_id: Optional[int] = None,
+    hours: Optional[int] = Query(None, ge=1, le=24 * 90),
+    desde: Optional[str] = None,
+    hasta: Optional[str] = None,
+) -> dict:
+    from app.modules.dashboard import tablero_service
+
+    return tablero_service.kpis(
+        db, user, desde=desde, hasta=hasta, hours=hours, site_id=site_id
+    )
+
+
+@router.get("/tablero/serie")
+def api_tablero_serie(
+    db: DbSession,
+    user: CurrentUser,
+    _: CanViewSites,
+    site_id: Optional[int] = None,
+    hours: Optional[int] = Query(None, ge=1, le=24 * 90),
+    desde: Optional[str] = None,
+    hasta: Optional[str] = None,
+    gas: Optional[str] = None,
+) -> dict:
+    from app.modules.dashboard import tablero_service
+
+    return tablero_service.serie(
+        db,
+        user,
+        desde=desde,
+        hasta=hasta,
+        hours=hours,
+        site_id=site_id,
+        gas=gas,
+    )
+
+
+@router.get("/tablero/avisos-por-dia")
+def api_tablero_avisos_por_dia(
+    db: DbSession,
+    user: CurrentUser,
+    _: CanViewSites,
+    site_id: Optional[int] = None,
+    hours: Optional[int] = Query(None, ge=1, le=24 * 90),
+    desde: Optional[str] = None,
+    hasta: Optional[str] = None,
+) -> dict:
+    from app.modules.dashboard import tablero_service
+
+    return tablero_service.avisos_por_dia(
+        db, user, desde=desde, hasta=hasta, hours=hours, site_id=site_id
+    )
+
+
+@router.get("/tablero/calor")
+def api_tablero_calor(
+    db: DbSession,
+    user: CurrentUser,
+    _: CanViewSites,
+    site_id: Optional[int] = None,
+    hours: Optional[int] = Query(None, ge=1, le=24 * 90),
+    desde: Optional[str] = None,
+    hasta: Optional[str] = None,
+) -> dict:
+    from app.modules.dashboard import tablero_service
+
+    return tablero_service.calor(
+        db, user, desde=desde, hasta=hasta, hours=hours, site_id=site_id
+    )
+
+
+@router.get("/tablero/ranking")
+def api_tablero_ranking(
+    db: DbSession,
+    user: CurrentUser,
+    _: CanViewSites,
+    site_id: Optional[int] = None,
+    hours: Optional[int] = Query(None, ge=1, le=24 * 90),
+    desde: Optional[str] = None,
+    hasta: Optional[str] = None,
+) -> dict:
+    from app.modules.dashboard import tablero_service
+
+    return tablero_service.ranking(
+        db, user, desde=desde, hasta=hasta, hours=hours, site_id=site_id
+    )
+
+
+@router.get("/tablero/exportar.xlsx")
+def api_tablero_exportar_xlsx(
+    db: DbSession,
+    user: CurrentUser,
+    _: CanViewSites,
+    site_id: Optional[int] = None,
+    hours: Optional[int] = Query(None, ge=1, le=24 * 90),
+    desde: Optional[str] = None,
+    hasta: Optional[str] = None,
+    gas: Optional[str] = None,
+):
+    try:
+        payload = generate_tablero_xlsx(
+            db,
+            user,
+            site_id=site_id,
+            hours=hours,
+            desde=desde,
+            hasta=hasta,
+            gas=gas,
+        )
+    except ExportTooLargeError:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "detail": copy.TABLERO_EXPORT_TOO_MANY.format(
+                    max=f"{EXPORT_ROW_LIMIT:,}".replace(",", ".")
+                )
+            },
+        )
+    except ValueError:
+        return JSONResponse(
+            status_code=400,
+            content={"detail": copy.ERRORS["report_empty_text"]},
+        )
+    from app.modules.dashboard import tablero_service
+
+    ids = tablero_service._filter_ids(
+        db, tablero_service._sensor_ids(db, user), site_id=site_id
+    )
+    d0, d1, _ = tablero_service.resolve_range(
+        db, ids, desde=desde, hasta=hasta, hours=hours
+    )
+    suffix = "datos"
+    if d0 and d1:
+        suffix = f"{d0.date().isoformat()}_{d1.date().isoformat()}"
+    filename = f"vigia_tablero_{suffix}.xlsx"
+    return Response(
+        content=payload,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get("/semaforo")

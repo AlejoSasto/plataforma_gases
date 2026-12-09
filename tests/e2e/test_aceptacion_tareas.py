@@ -54,10 +54,7 @@ def test_t3_ya_lo_vi_si_hay_aviso(page) -> None:
 def test_t4_confiabilidad_frase(page) -> None:
     page.goto(f"{BASE}/confiabilidad", wait_until="networkidle")
     body = page.locator("body").inner_text().lower()
-    assert any(
-        token in body
-        for token in ("confiabilidad", "acierto", "a tiempo", "anticipación", "situaciones")
-    )
+    assert any(token in body for token in ("confiabilidad", "acierto", "a tiempo", "anticipación", "situaciones"))
 
 
 def test_t5_informes_generar(page) -> None:

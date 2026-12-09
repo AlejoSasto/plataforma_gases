@@ -60,6 +60,8 @@ NAV = {
     "hoy": "Hoy",
     "avisos": "Avisos",
     "zonas": "Zonas y sensores",
+    "preguntar": "Preguntar",
+    "tablero": "Tablero",
     "historial": "Historial",
     "informes": "Informes",
     "resumen": "Resumen para gerencia",
@@ -115,6 +117,7 @@ PDF_HOURS = "{n} h"
 BRAND = "Vigía"
 BRAND_SUB = "Gases en la mina"
 ASK = "Preguntar"
+ASK_SHORTCUT = "Atajo: Control + K"
 ASK_WELCOME = "Pregúntame por los gases, los avisos o cómo usar Vigía. Los datos llegan hasta el {fecha}."
 ASK_OFFLINE = "El asistente no está disponible sin conexión. Puedes usar los filtros de cada pantalla."
 ASK_EMERGENCY = (
@@ -131,10 +134,39 @@ ASK_SAFETY = (
 ASK_PROTOCOL = "Sigue el protocolo de seguridad de la mina."
 ASK_SOURCES = "De dónde sale esta respuesta"
 ASK_WORKING = "Consultando datos…"
+ASK_THINKING_SLOW = "Está tardando más de lo normal…"
+ASK_STOP = "Detener"
+ASK_RATE_LIMIT = "Hiciste muchas preguntas seguidas. Espera un minuto."
+ASK_THANKS = "Gracias."
+ASK_COPY_REPLY = "Copiar respuesta"
+ASK_FOLLOW_UP = "Hacer otra pregunta sobre esto"
 ASK_USEFUL = "¿Te sirvió?"
 ASK_HISTORIC = "Es una revisión histórica, no la situación en vivo."
 ASK_LIVE = "Esto corresponde a los datos en vivo."
 ASK_DENIED = "No puedes consultar eso con tu rol."
+ASK_MIC = "Dictar pregunta"
+ASK_MIC_LISTENING = "Escuchando… habla ahora"
+ASK_MIC_UNSUPPORTED = "Tu navegador no permite dictado; escribe la pregunta."
+ASK_MIC_DENIED = "No hay permiso para el micrófono. Escribe la pregunta o actívalo en el navegador."
+ASK_MIC_NOSPEECH = "No se escuchó nada. Intenta de nuevo o escribe la pregunta."
+ASK_MANUAL_LINK = "Ver en la ayuda: {title}"
+ASK_DOWNLOAD_PDF = "Descargar informe PDF"
+ASK_DOWNLOAD_XLSX = "Descargar informe Excel"
+ASK_SOURCE_LABELS = {
+    "resumen_estado": "Estado de los gases",
+    "buscar_avisos": "Avisos",
+    "detalle_aviso": "Detalle del aviso",
+    "serie_gas": "Lecturas del gas",
+    "estadisticas_gas": "Estadísticas",
+    "episodios": "Episodios",
+    "confiabilidad": "Confiabilidad",
+    "limites": "Límites de seguridad",
+    "cobertura_datos": "Cobertura de datos",
+    "resultados_modelos": "Resultados del laboratorio",
+    "crear_grafico": "Gráfico",
+    "generar_informe": "Informe generado",
+    "buscar_manual": "Manual de uso",
+}
 NO_MODEL = "Por ahora mostramos solo lo que marcan los sensores"
 NO_FORECAST = NO_MODEL
 CHART_EMPTY = "Este sensor no tiene lecturas en este periodo"
@@ -182,6 +214,8 @@ PAGE_PURPOSE = {
     "ayuda": "Guías cortas para leer Vigía en el turno.",
     "cuenta": "Tu nombre, tu contraseña y si quieres el modo noche o avisos con sonido.",
     "laboratorio": "Área técnica para comparar y revisar modelos con datos reales.",
+    "preguntar": "Pregunta por gases, avisos o cómo usar Vigía. Las respuestas salen de los datos de la mina.",
+    "tablero": "Revisa lecturas y avisos por fechas. Si no eliges periodo, usamos los últimos datos disponibles.",
 }
 
 LEGEND = {
@@ -221,6 +255,7 @@ EMPTY = {
     "bitacora_text": "Aquí queda quién ingresó, quién vio y cerró avisos, y quién cambió límites.",
     "cargar_title": "Aún no has cargado archivos",
     "cargar_text": "Cuando cargues el primer archivo del detector, aquí verás cómo quedó.",
+    "pronostico": "Aún no hay pronóstico para este equipo. Mostramos las últimas lecturas.",
 }
 
 ERRORS = {
@@ -288,11 +323,12 @@ FRESHNESS = {
     "fresh_one": "Datos de hace 1 min",
     "fresh": "Datos de hace {n} min",
     "late": "Datos con retraso: última lectura hace {n} min",
-    "stale": (
-        "No llegan datos desde hace {n} min. "
-        "Lo que ves puede no ser la situación actual. Revisa la conexión de los sensores."
-    ),
+    "stale": "Sin datos nuevos {edad}. Lo que ves puede no ser la situación actual.",
+    "stale_short": "Sin datos nuevos {edad}",
+    "historical": "Datos históricos hasta el {fecha}. Las pantallas se calculan respecto a esa fecha.",
+    "historical_short": "Datos hasta {fecha}",
 }
+SITE_DEFAULT_NAME = "Zona principal"
 
 BUSY = {
     "saving": "Guardando…",
@@ -303,7 +339,242 @@ BUSY = {
     "preparing_report": "Preparando informe…",
     "uploading": "Cargando archivo…",
     "signing_in": "Ingresando…",
+    "training": "Entrenando…",
+    "generating": "Generando…",
+    "filtering": "Aplicando filtros…",
+    "thinking": "Pensando…",
 }
+ASK_DISCLAIMER = "Este asistente no reemplaza la comunicación de emergencia."
+ASSISTANT_UI = {
+    "off": "El asistente está apagado en esta instalación. Puedes buscar en la ayuda.",
+    "no_key": "El asistente necesita una clave para responder. Pide a un administrador que la configure.",
+    "no_key_admin": "Pide a quien administra el sistema que configure la clave del proveedor del asistente en el archivo .env y reinicie.",
+    "offline": "No pudimos conectar con el asistente. Intenta de nuevo en un momento.",
+    "retry": "Reintentar",
+    "expand": "Ampliar",
+    "new_chat": "Nueva conversación",
+}
+STALE_HELP = {
+    "title": "¿Qué hago si no llegan datos?",
+    "step1": "Revisa la conexión del gateway o del detector.",
+    "step2": "Confirma que el archivo del turno se cargó.",
+    "step3": "Si puedes, carga los datos a mano.",
+}
+
+MODAL_UI = {
+    "alert_quick_title": "Vista rápida del aviso",
+    "see_detail": "Ver detalle completo",
+    "equipo_ficha_title": "Ficha del equipo",
+    "equipo_serial": "Serial",
+    "equipo_last": "Última lectura",
+    "equipo_history": "Ver historial",
+    "equipo_alerts": "Ver avisos de este equipo",
+    "level_title": "¿Qué significa {nivel}?",
+    "level_thresholds": "Valores de referencia por gas",
+    "level_no_thresholds": "En este nivel no hay un valor único: revisa el gas y el protocolo del turno.",
+    "level_action": "Qué hacer",
+    "level_who": "Quién actúa",
+    "metric_goal": "Meta de la tesis",
+    "metric_today_ok": "Hoy cumple la meta",
+    "metric_today_miss": "Hoy aún no cumple la meta",
+    "metric_today_unknown": "Aún no hay datos suficientes para evaluar",
+    "metric_help_btn": "Cómo leemos esta cifra",
+    "gas_info_title": "Sobre este gas",
+    "gas_limits": "Límites que usa Vigía",
+    "unit_label": "Unidad",
+}
+
+LEVEL_MODAL = {
+    "normal": {
+        "action": "Sigue el trabajo habitual y revisa que la ventilación esté encendida.",
+        "who": "Operador del turno y supervisor de zona.",
+    },
+    "vigilar": {
+        "action": "Aumenta las rondas, revisa ventilación y confirma que los detectores respondan.",
+        "who": "Operador del turno avisa al supervisor.",
+    },
+    "actuar": {
+        "action": "Aplica el protocolo de la mina: ventilar, acotar el frente y preparar la salida si empeora.",
+        "who": "Supervisor de turno coordina con seguridad industrial.",
+    },
+    "evacuar": {
+        "action": "Sacar al personal de la zona, ventilar y no reingresar hasta medir en sitio.",
+        "who": "Supervisor de turno y seguridad industrial; gerencia si la situación se prolonga.",
+    },
+    "sin_datos": {
+        "action": "Trata la zona como desconocida: no envíes personal hasta confirmar lecturas o medición manual.",
+        "who": "Operador avisa a mantenimiento y al supervisor.",
+    },
+}
+
+METRIC_GOALS = {
+    "recall": "≥ 95 % (al menos 9 de cada 10 situaciones peligrosas avisadas a tiempo)",
+    "precision": "≥ 90 % (pocos avisos innecesarios)",
+    "f1": "≥ 0,92 (equilibrio entre avisar a tiempo y no molestar de más)",
+    "lead": "5–10 min de anticipación",
+    "close_time": "Respuesta ágil del personal (cuanto antes mejor)",
+}
+
+METRIC_HELP = {
+    "recall": {
+        "title": "Avisó a tiempo (recall)",
+        "text": (
+            "De cada diez situaciones peligrosas reales, ¿cuántas avisó Vigía antes de que la lectura "
+            "llegara al límite? Es la cifra principal para la tesis."
+        ),
+        "unit": "proporción",
+        "source": "Evaluación con avisos reales y su desenlace (alert_outcomes).",
+    },
+    "precision": {
+        "title": "Precisión de los avisos",
+        "text": (
+            "Cuántos avisos fueron necesarios frente a los que resultaron innecesarios. "
+            "Una precisión alta significa menos molestias al turno."
+        ),
+        "unit": "proporción",
+        "source": "Comparación entre avisos emitidos y situaciones que no requerían actuación.",
+    },
+    "f1": {
+        "title": "F1 (equilibrio)",
+        "text": (
+            "Resume en un solo número el balance entre avisar a tiempo y no generar avisos de más. "
+            "Útil para comparar periodos."
+        ),
+        "unit": "índice 0–1",
+        "source": "Combinación de recall y precisión del periodo evaluado.",
+    },
+    "lead": {
+        "title": "Anticipación",
+        "text": (
+            "Minutos de margen entre el aviso anticipado y el momento en que la lectura llega al límite. "
+            "La meta de la tesis está entre 5 y 10 minutos."
+        ),
+        "unit": "min",
+        "source": "Tiempo entre emisión del aviso y cruce medido en la lectura.",
+    },
+    "close_time": {
+        "title": "Tiempo hasta cerrar",
+        "text": (
+            "Cuánto tarda el personal en cerrar el aviso después de atender la zona. "
+            "No es un gas: mide la respuesta humana del turno."
+        ),
+        "unit": "horas",
+        "source": "Diferencia entre creación del aviso y cierre con nota en Vigía.",
+    },
+}
+
+GAS_INFO = {
+    "CH4": {
+        "title": "Metano (CH₄)",
+        "text": (
+            "Gas inflamable típico del carbón. En alta concentración desplaza el oxígeno y puede explotar. "
+            "En mina subterránea se vigila de cerca en frentes y retornos."
+        ),
+        "unit": "% vol (referencia LEL)",
+        "source": "Decreto 1886 de 2015 y límites verificados en Vigía.",
+    },
+    "CO": {
+        "title": "Monóxido de carbono (CO)",
+        "text": (
+            "Gas tóxico e inodoro. Reduce la capacidad de la sangre para llevar oxígeno. "
+            "Suele aparecer con motores, explosiones puntuales o incendios internos."
+        ),
+        "unit": "ppm",
+        "source": "Decreto 1886 de 2015 y límites verificados en Vigía.",
+    },
+    "H2S": {
+        "title": "Ácido sulfhídrico (H₂S)",
+        "text": (
+            "Gas tóxico con olor a huevo podrido en bajas cantidades. "
+            "En concentraciones altas puede causar pérdida de conciencia rápida."
+        ),
+        "unit": "ppm",
+        "source": "Decreto 1886 de 2015 y límites verificados en Vigía.",
+    },
+    "CO2": {
+        "title": "Dióxido de carbono (CO₂)",
+        "text": (
+            "Gas asfixiante: no es veneno como el CO, pero desplaza el oxígeno. "
+            "Suele acumularse en pozos y áreas poco ventiladas."
+        ),
+        "unit": "% vol",
+        "source": "Decreto 1886 de 2015 y límites verificados en Vigía.",
+    },
+    "O2": {
+        "title": "Oxígeno (O₂)",
+        "text": (
+            "Aire respirable. Vigía avisa cuando baja del rango seguro de trabajo. "
+            "Un descenso suele indicar ventilación insuficiente u otros gases."
+        ),
+        "unit": "% vol",
+        "source": "Decreto 1886 de 2015 y límites verificados en Vigía.",
+    },
+    "NO2": {
+        "title": "Dióxido de nitrógeno (NO₂)",
+        "text": (
+            "Gas irritante asociado a detonaciones y motores. Afecta vías respiratorias. "
+            "Se vigila donde hay voladura o equipos diesel."
+        ),
+        "unit": "ppm",
+        "source": "Decreto 1886 de 2015 y límites verificados en Vigía.",
+    },
+}
+
+DOWNLOAD_UI = {
+    "preparing": "Preparando informe…",
+    "downloading": "Descargando… {pct} %",
+    "downloading_indeterminate": "Descargando…",
+    "ready": "Informe listo: {nombre}",
+    "open": "Abrir",
+    "retry": "Reintentar",
+}
+TABLERO_UI = {
+    "ultimos": "Últimos datos",
+    "h24": "24 h",
+    "lecturas": "Lecturas",
+    "pico": "Pico máximo",
+    "all_zones": "Todas las zonas",
+    "apply": "Aplicar",
+    "see_ultimos": "Ver últimos datos",
+    "chart_serie": "Evolución por gas",
+    "chart_avisos": "Avisos por día",
+    "chart_calor": "Intensidad por zona y hora",
+    "chart_ranking": "Equipos con más lecturas altas",
+    "download_xlsx": "Descargar Excel",
+    "gas_filter": "Gas",
+    "from_date": "Desde",
+    "to_date": "Hasta",
+    "custom_period": "Personalizado",
+}
+TABLERO_EXPORT_TOO_MANY = (
+    "Hay más de {max} filas en ese periodo. Acota la zona, el gas o las fechas y vuelve a descargar."
+)
+REPORT_HOW_TO = {
+    "title": "Cómo leer este archivo",
+    "filters_label": "Filtros de esta descarga",
+    "columns_title": "Qué significa cada columna",
+    "generated": "Generado el {fecha}",
+    "chart_levels": "Avisos por nivel",
+}
+REPORT_EJECUTIVO_DATOS_COLUMNS: list[tuple[str, str]] = [
+    ("ID", "Número del aviso en Vigía."),
+    ("Nivel", "Gravedad: Normal, Vigilar, Actuar ya o Evacuar."),
+    ("Zona", "Área de la mina donde está el equipo."),
+    ("Equipo", "Nombre del sensor que generó el aviso."),
+    ("Gas", "Gas que se estaba midiendo."),
+    ("Estado", "Si el aviso sigue abierto o ya se cerró."),
+    ("Fecha", "Cuándo se creó el aviso."),
+    ("Mensaje", "Qué detectó Vigía en ese momento."),
+    ("Recomendación", "Qué conviene revisar o hacer."),
+]
+TABLERO_EXPORT_DATOS_COLUMNS: list[tuple[str, str]] = [
+    ("Fecha y hora", "Momento en que el sensor registró el valor."),
+    ("Zona", "Área de la mina."),
+    ("Equipo", "Sensor que midió."),
+    ("Gas", "Gas medido."),
+    ("Valor", "Concentración u otro valor registrado."),
+    ("Unidad", "Unidad de medida (por ejemplo ppm o % vol)."),
+]
 
 DONE = {
     "ack_ok": "Marcado como visto",
@@ -395,6 +666,7 @@ ALERT_DETAIL = {
 REPORTS_UI = {
     "generate": "Generar",
     "preview_title": "Vista previa",
+    "preview_empty": "Elige un periodo con datos para ver la vista previa.",
     "pick_type": "Tipo de informe",
     "type_alertas": "Avisos del periodo",
     "type_alertas_help": "Listado de avisos con nivel, zona y tiempo hasta cerrar.",
@@ -420,6 +692,10 @@ REPORTS_UI = {
     "ready": "Listo. Descargando…",
 }
 
+PROFILE = {
+    "saved": "Guardamos tus datos",
+}
+
 PROFILE_UI = {
     "subtitle": "Datos, contraseña, verificación en dos pasos y sesiones.",
     "tab_data": "Datos",
@@ -434,6 +710,7 @@ PROFILE_UI = {
     "password_new": "Nueva contraseña",
     "password_hint": "Al menos 12 caracteres. Evita tu nombre y las claves demasiado comunes.",
     "password_save": "Actualizar",
+    "saved": "Guardamos tus datos",
     "must_change": "Crea tu nueva contraseña para seguir.",
     "totp_required": "Activa la verificación en dos pasos. Es obligatoria para tu rol.",
     "totp_title": "Verificación en dos pasos",
@@ -501,6 +778,10 @@ LAB_TABS = {
 }
 
 LAB_UI = {
+    "train_title": "Nuevo entrenamiento",
+    "train_purpose": "Solo el zoo de pronóstico probabilístico.",
+    "compare_title": "Comparativa de modelos",
+    "detail_title": "Ficha del modelo",
     "zoo_title": "Catálogo de modelos",
     "zoo_purpose": "Métricas, umbrales thesis y estado de promoción.",
     "col_name": "Nombre",
@@ -531,7 +812,13 @@ HELP = {
     "search_label": "Buscar en el manual",
     "search_button": "Buscar",
     "no_pages": "Todavía no hay páginas para tu rol.",
-    "guides": "Guías",
+    "guides": "Guías del manual",
+    "guides_intro": "Elige un tema. Las guías están agrupadas por el momento del trabajo.",
+    "group_start": "Para empezar",
+    "group_shift": "Durante el turno",
+    "group_reports": "Cifras e informes",
+    "group_admin": "Datos y administración",
+    "group_more": "Más ayuda",
     "faq_title": "Preguntas frecuentes",
     "faq_q1": "¿Qué significan Normal, Vigilar, Actuar ya y Evacuar?",
     "faq_a1": "Son los niveles de la situación del gas. Cada uno tiene un color, un ícono y una acción sugerida. Abre la guía «Qué significa cada nivel» para el detalle.",
@@ -541,6 +828,8 @@ HELP = {
     "faq_a3": "No. Vigía apoya la lectura; la decisión es del supervisor de turno con la medición en sitio.",
     "levels_guide": "Qué significa cada nivel",
     "levels_slug": "niveles",
+    "ask_cta": "¿No encuentras lo que buscas?",
+    "ask_cta_btn": "Preguntar a Vigía",
 }
 
 AVISOS_UI = {
@@ -711,6 +1000,13 @@ MINE3D = {
     "list_label": "Zonas de la mina por nivel",
     "open_zone": "Abrir {zona}",
     "no_reading": "Sin lectura",
+    "controls": "Controles de la vista 3D",
+    "spin": "Girar",
+    "spin_on": "Dejar de girar",
+    "zoom_in": "Acercar",
+    "zoom_out": "Alejar",
+    "reset": "Vista inicial",
+    "view_2d": "Vista en lista",
 }
 
 MINE_LEVELS = {
@@ -1027,10 +1323,13 @@ def client_strings() -> dict[str, Any]:
             "totp_add": PROFILE_UI["totp_add_app"],
             "totp_done": PROFILE_UI["totp_done"],
             "totp_bad": PROFILE_UI["totp_bad_code"],
+            "saved": PROFILE["saved"],
         },
         "reports": {
             "ready": REPORTS_UI["ready"],
+            "preview_empty": REPORTS_UI["preview_empty"],
         },
+        "download": dict(DOWNLOAD_UI),
         "charts": {
             "empty": CHART_EMPTY,
             "empty_lead": CHART_EMPTY_LEAD,
@@ -1055,6 +1354,27 @@ def client_strings() -> dict[str, Any]:
         "idle_leave": IDLE_LEAVE,
         "ack_failed_title": ERRORS["ack_failed_title"],
         "ack_failed_text": ERRORS["ack_failed_text"],
+        "ask": {
+            "working": ASK_WORKING,
+            "thinking": BUSY["thinking"],
+            "thinking_slow": ASK_THINKING_SLOW,
+            "stop": ASK_STOP,
+            "offline": ASK_OFFLINE,
+            "rate_limit": ASK_RATE_LIMIT,
+            "retry": ASSISTANT_UI["retry"],
+            "sources": ASK_SOURCES,
+            "useful": ASK_USEFUL,
+            "thanks": ASK_THANKS,
+            "yes": "Sí",
+            "no": "No",
+            "manual_link": ASK_MANUAL_LINK,
+            "download_pdf": ASK_DOWNLOAD_PDF,
+            "download_xlsx": ASK_DOWNLOAD_XLSX,
+            "disclaimer": ASK_DISCLAIMER,
+            "copy_reply": ASK_COPY_REPLY,
+            "follow_up": ASK_FOLLOW_UP,
+            "status": dict(ASSISTANT_UI),
+        },
     }
 
 
@@ -1199,6 +1519,15 @@ def operative_strings() -> list[str]:
         ASK_USEFUL,
         ASK_HISTORIC,
         ASK_LIVE,
+        ASK_MIC,
+        ASK_MIC_LISTENING,
+        ASK_MIC_UNSUPPORTED,
+        ASK_MIC_DENIED,
+        ASK_MIC_NOSPEECH,
+        ASK_MANUAL_LINK,
+        ASK_DOWNLOAD_PDF,
+        ASK_DOWNLOAD_XLSX,
+        *ASK_SOURCE_LABELS.values(),
         "Cargar datos",
         "Ya lo vi",
         "Cerrar aviso",

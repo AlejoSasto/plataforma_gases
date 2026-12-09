@@ -382,9 +382,11 @@ def executive_kpis(db: Session, *, days: int = 30, user_id: Optional[int] = None
             avg_hours = round(sum(deltas) / len(deltas), 2)
 
     site_counts: dict[str, int] = {}
+    from app.shared.formatting import display_site_name
+
     for a in alerts:
         d = alerts_service.alert_to_dict(db, a)
-        name = d.get("site_name") or "N/D"
+        name = display_site_name(d.get("site_name")) or "—"
         site_counts[name] = site_counts.get(name, 0) + 1
     top_site = None
     if site_counts:
@@ -558,6 +560,7 @@ def mine3d_snapshot(db: Session, user=None) -> dict[str, Any]:
     por defecto, repartidas en orden alfabético.
     """
     from app.shared import copy
+    from app.shared.formatting import display_site_name
 
     by_site: dict[int, dict[str, Any]] = {}
     for card in semaforo(db, user=user):
@@ -568,7 +571,7 @@ def mine3d_snapshot(db: Session, user=None) -> dict[str, Any]:
         if current is None or rank > current["rank"]:
             by_site[site_id] = {
                 "id": site_id,
-                "name": card["site_name"],
+                "name": display_site_name(card.get("site_name")),
                 "rank": rank,
                 "status": key,
                 "reading": copy.zone_reading(card.get("gas_type"), card.get("last_value"), card.get("unit")),

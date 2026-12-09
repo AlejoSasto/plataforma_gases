@@ -5,6 +5,7 @@
 <main class="login" id="contenido">
   <section class="login__art" aria-label="{{ copy.BRAND }}" data-parallax>
     {% if hero_image %}<img class="hero" src="{{ hero_image }}" alt="{{ hero_alt }}" data-parallax-depth="-1">{% endif %}
+    <div class="login__topo" aria-hidden="true"><img src="/static/img/curvas-nivel.svg" alt=""></div>
     <div class="login__shade" aria-hidden="true"></div>
     <div class="login__scene" data-parallax-depth="1">{{ mine3d_deco() }}</div>
     <div class="login__brand"><img src="/static/img/isotipo.svg" alt=""><strong>{{ copy.BRAND }}</strong></div>

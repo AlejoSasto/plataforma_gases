@@ -1,4 +1,4 @@
-"""Frescura de las lecturas: al día, con retraso o viejas (Plan 27.4)."""
+"""Frescura de las lecturas: al día, con retraso, viejas o históricas."""
 
 from __future__ import annotations
 
@@ -48,6 +48,28 @@ def open_alert_badge() -> dict[str, object]:
     return {"count": len(rows), "level": worst}
 
 
+def humanize_age(minutes: int | None, *, latest: datetime | None = None) -> str:
+    """Edad legible: minutos, horas, días o fecha absoluta."""
+    if minutes is None:
+        return ""
+    if minutes < 0:
+        minutes = 0
+    if minutes < 60:
+        return f"hace {minutes} min"
+    if minutes < 1440:
+        hours = max(1, minutes // 60)
+        return f"hace {hours} h"
+    if minutes < 30 * 1440:
+        days = max(1, minutes // 1440)
+        return f"hace {days} días"
+    if latest is not None:
+        if latest.tzinfo is None:
+            latest = latest.replace(tzinfo=timezone.utc)
+        local = latest.astimezone()
+        return f"desde el {local.strftime('%d/%m/%Y %H:%M')}"
+    return f"hace {minutes // 1440} días"
+
+
 def data_freshness() -> dict[str, object]:
     from app.shared.copy import FRESHNESS
 
@@ -56,20 +78,36 @@ def data_freshness() -> dict[str, object]:
     except Exception:
         latest = None
     if latest is None:
-        return {"state": "stale", "minutes": None, "label": FRESHNESS["none"]}
+        return {"state": "stale", "minutes": None, "label": FRESHNESS["none"], "short": FRESHNESS["none"]}
     if latest.tzinfo is None:
         latest = latest.replace(tzinfo=timezone.utc)
     minutes = int((datetime.now(timezone.utc) - latest).total_seconds() // 60)
     if minutes < 0:
         minutes = 0
+    age = humanize_age(minutes, latest=latest)
     if minutes < 5:
         label = FRESHNESS["fresh_one"] if minutes <= 1 else FRESHNESS["fresh"].format(n=minutes)
-        return {"state": "fresh", "minutes": minutes, "label": label}
+        return {"state": "fresh", "minutes": minutes, "label": label, "short": label}
     if minutes <= 15:
-        return {"state": "late", "minutes": minutes, "label": FRESHNESS["late"].format(n=minutes)}
-    return {"state": "stale", "minutes": minutes, "label": FRESHNESS["stale"].format(n=minutes)}
+        label = FRESHNESS["late"].format(n=minutes)
+        return {"state": "late", "minutes": minutes, "label": label, "short": label}
+    # Más de 7 días → modo histórico (tesis con datos antiguos)
+    if minutes > 7 * 1440:
+        stamp = latest.astimezone().strftime("%d/%m/%Y %H:%M")
+        short = FRESHNESS["historical_short"].format(fecha=stamp)
+        label = FRESHNESS["historical"].format(fecha=stamp)
+        return {
+            "state": "historical",
+            "minutes": minutes,
+            "label": label,
+            "short": short,
+            "as_of": stamp,
+        }
+    label = FRESHNESS["stale"].format(edad=age)
+    short = FRESHNESS["stale_short"].format(edad=age)
+    return {"state": "stale", "minutes": minutes, "label": label, "short": short}
 
 
 def data_as_of_label() -> str:
     info = data_freshness()
-    return str(info["label"])
+    return str(info.get("short") or info["label"])

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "components/macros.html" import page_header, icon %}
+{% block page_title %}{{ copy.NAV.preguntar }}{% endblock %}
+{% block content %}
+{{ page_header(copy.NAV.preguntar, purpose=copy.PAGE_PURPOSE.preguntar, help_slug="preguntar") }}
+{% set st = assistant_status() %}
+<div class="ask-page" data-ask-page>
+  <div class="ask__status" id="ask-page-status" role="status" {% if st == "listo" %}hidden{% endif %}>
+    {% if st == "apagado" %}<p class="mb-0">{{ copy.ASSISTANT_UI.off }}</p>
+    {% elif st == "sin_clave" %}
+    <p class="mb-1">{{ copy.ASSISTANT_UI.no_key }}</p>
+    {% if can(current_user, "users.manage") %}<p class="text-body-secondary mb-0">{{ copy.ASSISTANT_UI.no_key_admin }}</p>{% endif %}
+    {% elif st != "listo" %}<p class="mb-0">{{ copy.ASSISTANT_UI.offline }}</p>{% endif %}
+  </div>
+  <div id="ask-page-suggestions" class="ask__suggestions"></div>
+  <div id="ask-page-thread" class="ask-thread stack" aria-live="polite"></div>
+  <p id="ask-page-mic-status" class="ask__mic-status" aria-live="polite" hidden
+     data-unsupported="{{ copy.ASK_MIC_UNSUPPORTED }}"
+     data-denied="{{ copy.ASK_MIC_DENIED }}"
+     data-listening="{{ copy.ASK_MIC_LISTENING }}"
+     data-nospeech="{{ copy.ASK_MIC_NOSPEECH }}"></p>
+  <form id="ask-page-form" class="ask-compose">
+    <label class="visually-hidden" for="ask-page-input">{{ copy.ASK }}</label>
+    <textarea class="form-control ask__input" id="ask-page-input" rows="2" maxlength="2000" placeholder="{{ copy.ASK }}"></textarea>
+    <p id="ask-page-char-count" class="form-text text-end" hidden></p>
+    <p class="ask__disclaimer">{{ copy.ASK_DISCLAIMER }}</p>
+    <div class="ask__actions">
+      <button type="button" class="btn btn-light border btn-icon ask__mic" id="ask-page-mic" aria-label="{{ copy.ASK_MIC }}" title="{{ copy.ASK_MIC }}" aria-pressed="false">{{ icon("mic") }}</button>
+      <button class="btn btn-primary ask__send" type="submit" id="ask-page-send" data-busy="thinking">{{ copy.ASK }}</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,20 @@
+<div class="modal-header">
+  <h2 class="modal-title fs-4" id="vg-modal-title">{{ title_text }}</h2>
+  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ copy.ACTIONS.close }}"></button>
+</div>
+<div class="modal-body stack">
+  <p>{{ body }}</p>
+  {% if note_required %}
+  <label class="form-label" for="vg-confirm-note">{{ copy.CONFIRM.note_label }}</label>
+  <textarea class="form-control" id="vg-confirm-note" rows="3" aria-describedby="vg-confirm-note-help"{% if note_required == 'required' %} required{% endif %}></textarea>
+  <div class="form-text" id="vg-confirm-note-help">{{ copy.CONFIRM.note_help }}</div>
+  {% endif %}
+</div>
+<div class="modal-footer">
+  <button type="button" class="btn btn-light border" data-bs-dismiss="modal" data-modal-safe>{{ copy.ACTIONS.cancel }}</button>
+  <button type="button" class="btn btn-primary" id="vg-confirm-ok" data-modal-confirm
+    {% if resolve_id %}data-resolve="{{ resolve_id }}" data-requires-note="{{ 'true' if note_required == 'required' else 'false' }}" data-note="vg-confirm-note"{% endif %}
+    data-busy="{{ busy_key or 'closing' }}"
+    {% if confirm_url %}data-confirm-url="{{ confirm_url }}"{% endif %}
+    {% if confirm_method %}data-confirm-method="{{ confirm_method }}"{% endif %}>{{ action_label }}</button>
+</div>

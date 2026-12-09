@@ -28,6 +28,7 @@ class OllamaProvider:
         tools: list[dict[str, Any]],
         pending: list[dict[str, Any]],
         correction: str | None,
+        draft: str | None = None,
     ) -> ProviderResult:
         chat = [{"role": "system", "content": system}]
         for message in messages:
@@ -40,6 +41,8 @@ class OllamaProvider:
                 }
             )
         if correction:
+            if draft:
+                chat.append({"role": "assistant", "content": draft})
             chat.append({"role": "user", "content": correction})
         body = {
             "model": self.model,

@@ -9,7 +9,8 @@ LIGHT = {
     "text": "#132420",
     "text-2": "#3F524C",
     "text-3": "#56685F",
-    "accent": "#0E5A6B",
+    "accent": "#1F5A3D",
+    "water": "#0E5A6B",
     "border-field": "#738A80",
     "border": "#D6E0DA",
 }
@@ -28,7 +29,7 @@ SALA = {
     "text": "#E6ECE9",
     "text-2": "#A7B5AF",
     "text-3": "#8A9A93",
-    "accent": "#7CC3CF",
+    "accent": "#7FC8A0",
 }
 
 SALA_STATUS = {
@@ -41,7 +42,7 @@ SALA_STATUS = {
 
 CHART = {
     "measured": LIGHT["text"],
-    "expected": LIGHT["accent"],
+    "expected": LIGHT["water"],
     "grid": "#E3EAE6",
     "neutral-1": "#0E5A6B",
     "neutral-2": "#5E9AA0",
@@ -50,13 +51,15 @@ CHART = {
 }
 
 BRAND_REPORT = {
-    "water": LIGHT["accent"],
+    "brand": "#1F5A3D",
+    "brand_soft": "#E4EFE8",
+    "water": "#0E5A6B",
     "ink": LIGHT["text"],
-    "accent": LIGHT["accent"],
+    "accent": "#1F5A3D",
     "muted": LIGHT["text-2"],
     "line": LIGHT["border"],
-    "header_bg": LIGHT["accent"],
-    "soft": LIGHT["surface-2"],
+    "header_bg": "#1F5A3D",
+    "soft": "#E4EFE8",
 }
 
 

@@ -67,7 +67,7 @@ def _intent(text: str) -> str:
         return "safety"
     if "grafico" in folded:
         return "chart"
-    if "informe" in folded or "pdf" in folded:
+    if "informe" in folded or "pdf" in folded or "excel" in folded or "xlsx" in folded:
         return "report"
     if any(word in folded for word in ("como cierro", "como uso", "manual", "ayuda", "contrasena olvid")):
         return "manual"
@@ -108,8 +108,9 @@ class FakeProvider:
         tools: list[dict[str, Any]],
         pending: list[dict[str, Any]],
         correction: str | None,
+        draft: str | None = None,
     ) -> ProviderResult:
-        del system
+        del system, draft
         self.calls += 1
         if self.script:
             step = self.script.pop(0)
@@ -159,7 +160,8 @@ class FakeProvider:
                 kind = "comportamiento_gas"
             args = _clean(gas, desde, hasta)
             args["tipo"] = kind
-            args["formato"] = "pdf"
+            folded_q = _fold(question)
+            args["formato"] = "xlsx" if ("excel" in folded_q or "xlsx" in folded_q) else "pdf"
             if not args.get("desde") or not args.get("hasta"):
                 args["desde"] = args.get("desde") or "2024-11-01"
                 args["hasta"] = args.get("hasta") or "2024-11-30"

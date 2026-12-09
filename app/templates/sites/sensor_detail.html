@@ -7,7 +7,7 @@
 
 <div class="d-flex flex-wrap align-items-center gap-3 mb-4">
   {{ status_badge(status_key) }}
-  <div class="btn-group" role="group" aria-label="{{ copy.ACTIONS.period }}">
+  <div class="chip-row" role="group" aria-label="{{ copy.ACTIONS.period }}">
     <a class="btn btn-outline-primary{% if hours == 24 %} active{% endif %}" href="?hours=24" aria-current="{{ 'true' if hours == 24 else 'false' }}">{{ copy.ACTIONS.hours_24 }}</a>
     <a class="btn btn-outline-primary{% if hours == 168 %} active{% endif %}" href="?hours=168" aria-current="{{ 'true' if hours == 168 else 'false' }}">{{ copy.ACTIONS.days_7 }}</a>
     <a class="btn btn-outline-primary{% if hours == 720 %} active{% endif %}" href="?hours=720" aria-current="{{ 'true' if hours == 720 else 'false' }}">{{ copy.ACTIONS.days_30 }}</a>
