@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Annotated, Optional
 import json
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -60,7 +62,14 @@ def _render(request: Request, name: str, user: CurrentUser | None, **ctx) -> HTM
     return TEMPLATES.TemplateResponse(request, name, base)
 
 
-def _hoy_context(db, user: CurrentUser, *, site_ids: list[int] | None = None, skip_scope: bool = False) -> dict:
+def _hoy_context(
+    db,
+    user: CurrentUser,
+    *,
+    site_ids: list[int] | None = None,
+    skip_scope: bool = False,
+    focus_site_id: int | None = None,
+) -> dict:
     from app.shared.access import scoped_site_ids, user_has_permission
 
     sites = dash_service.list_sites(db, user=None if skip_scope else user)
@@ -72,7 +81,6 @@ def _hoy_context(db, user: CurrentUser, *, site_ids: list[int] | None = None, sk
         raw_cards = [c for c in raw_cards if c.get("site_id") in allowed]
     cards = [present.present_card(c) for c in raw_cards]
     n_att = present.attention_count(raw_cards)
-    banner = copy.banner_summary(n_att)
     banner_level = "normal"
     keys = [c["status_key"] for c in cards]
     if "evacuar" in keys:
@@ -81,31 +89,64 @@ def _hoy_context(db, user: CurrentUser, *, site_ids: list[int] | None = None, sk
         banner_level = "actuar"
     elif "vigilar" in keys:
         banner_level = "vigilar"
+    focus = next((c for c in cards if c["status_key"] == banner_level), cards[0] if cards else None)
+    from app.shared.freshness import data_freshness
+
+    fresh = data_freshness()
+    if fresh.get("state") == "stale":
+        banner_level = "sin_datos"
+    banner = copy.banner_sentence(
+        level=banner_level,
+        zone=(focus or {}).get("site_name"),
+        gas=(focus or {}).get("gas_type"),
+        n_attention=n_att,
+    )
     scope = None if skip_scope else scoped_site_ids(db, user)
     if scope is not None and not scope:
-        banner = "No tienes zonas asignadas. Pide a quien administra el equipo que te asigne una."
+        banner = "No tienes zonas asignadas. Pide a quien administra las personas que te asigne una."
         banner_level = "sin_datos"
     active = dash_service.alertas_activas(db, user_id=user.id, limit=5)
     alerts = [present.present_alert(a) for a in active]
+    open_n = len(active)
     spec = present.load_spec()
-    horizon = spec.horizons[0] if spec.horizons else 6
-    chart_payload = None
-    if raw_cards:
+    horizon = int(spec.horizons[1]) if len(spec.horizons) > 1 else (spec.horizons[0] if spec.horizons else 12)
+    if focus_site_id is None and focus:
+        focus_site_id = int(focus.get("site_id") or 0) or None
+    if focus_site_id is None and cards:
+        focus_site_id = int(cards[0].get("site_id") or 0) or None
+    zone_panel = None
+    if focus_site_id:
         try:
-            chart_payload = present.chart_now_and_next(db, int(raw_cards[0]["sensor_id"]))
+            zone_panel = dash_service.zone_hoy_panel(db, focus_site_id, user=None if skip_scope else user, horizon=horizon)
         except Exception:  # noqa: BLE001
-            chart_payload = None
+            zone_panel = None
+    chart_payload = zone_panel.get("chart_payload") if zone_panel else None
+    clock = datetime.now(ZoneInfo("America/Bogota")).strftime("%H:%M")
+    turno = dash_service.hoy_turno_snapshot(db, user_id=user.id) if not skip_scope else None
     return {
         "sites": sites,
         "cards": cards,
         "alerts": alerts,
+        "open_alerts_count": open_n,
         "banner": banner,
+        "banner_summary": copy.banner_summary(n_att),
         "banner_level": banner_level,
+        "data_fresh": fresh,
+        "clock": clock,
         "horizon": horizon,
+        "zone_panel": zone_panel,
+        "focus_site_id": focus_site_id,
         "grid_seconds": max(30, present.grid_step_minutes(db) * 60),
         "chart_payload": chart_payload,
+        "turno": turno,
         "can_manage_sensors": (not skip_scope) and user_has_permission(user, "data.upload"),
         "can_resolve": (not skip_scope) and user_has_permission(user, "alerts.resolve"),
+        "setup_steps": dash_service.first_steps_status(db)
+        if not raw_cards
+        and not skip_scope
+        and (user_has_permission(user, "sensors.manage") or user_has_permission(user, "users.manage"))
+        else None,
+        "can_view_mine3d": (not skip_scope) and user_has_permission(user, "status.view"),
     }
 
 
@@ -146,9 +187,61 @@ def home(
 
 
 @router.get("/fragmentos/hoy", response_class=HTMLResponse)
-def hoy_fragment(request: Request, db: DbSession, user: CurrentUser) -> HTMLResponse:
-    ctx = _hoy_context(db, user)
+def hoy_fragment(
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    zona: Optional[int] = Query(None, alias="zona"),
+) -> HTMLResponse:
+    ctx = _hoy_context(db, user, focus_site_id=zona)
     return _render(request, "dashboard/_hoy_inner.html", user, title="Hoy", active_nav="hoy", **ctx)
+
+
+@router.get("/fragmentos/zona/{site_id}", response_class=HTMLResponse)
+def hoy_zona_fragment(site_id: int, request: Request, db: DbSession, user: CurrentUser) -> HTMLResponse:
+    from app.shared.access import site_allowed
+
+    if not site_allowed(db, user, site_id):
+        raise PermissionDeniedError("Zona fuera de tu alcance")
+    spec = present.load_spec()
+    horizon = int(spec.horizons[1]) if len(spec.horizons) > 1 else (spec.horizons[0] if spec.horizons else 12)
+    panel = dash_service.zone_hoy_panel(db, site_id, user=user, horizon=horizon)
+    return _render(
+        request,
+        "dashboard/_hoy_zone_detail.html",
+        user,
+        title="Hoy",
+        active_nav="hoy",
+        **panel,
+    )
+
+
+@router.get("/fragmentos/informes/previa", response_class=HTMLResponse)
+def informes_preview_fragment(
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    _: CanReports,
+    tipo: str = Query("alertas"),
+    desde: Optional[str] = None,
+    hasta: Optional[str] = None,
+) -> HTMLResponse:
+    from datetime import date as date_cls
+
+    from app.modules.reports import service as reports_service
+
+    preview = reports_service.preview_period(db, user, tipo, desde or "", hasta or "")
+    return _render(
+        request,
+        "reports/_previa.html",
+        user,
+        title="Informes",
+        active_nav="informes",
+        preview=preview,
+        desde=desde or "",
+        hasta=hasta or date_cls.today().isoformat(),
+        tipo=tipo,
+    )
 
 
 # ---- Equipos ----
@@ -181,16 +274,42 @@ def _instrument_cards(db, user: CurrentUser) -> list[dict]:
 
 
 @router.get("/zonas", response_class=HTMLResponse)
-@router.get("/equipos", response_class=HTMLResponse)
 def zonas_list(request: Request, db: DbSession, user: CurrentUser, _: CanPred) -> HTMLResponse:
+    sites = dash_service.list_sites(db, user=user)
+    cards = dash_service.semaforo(db, user=user)
+    worst: dict[int, str] = {}
+    for card in cards:
+        sid = int(card["site_id"])
+        level = str(card.get("risk_level") or "sin_datos")
+        order = {"evacuar": 4, "actuar": 3, "vigilar": 2, "normal": 1, "sin_datos": 0}
+        if order.get(level, 0) >= order.get(worst.get(sid, "sin_datos"), 0):
+            worst[sid] = level
+    zones = [
+        {
+            **site,
+            "status_key": worst.get(int(site["id"]), "sin_datos"),
+            "status_word": copy.status_word(worst.get(int(site["id"]), "sin_datos")),
+        }
+        for site in sites
+    ]
     return _render(
         request,
         "sites/list.html",
         user,
-        title="Equipos",
+        title=copy.NAV["zonas"],
         active_nav="zonas",
-        instruments=_instrument_cards(db, user),
+        zones=zones,
     )
+
+
+@router.get("/equipos")
+def equipos_gone() -> RedirectResponse:
+    return _gone("/zonas")
+
+
+@router.get("/equipos/{sensor_id}")
+def equipo_detail_gone(sensor_id: int) -> RedirectResponse:
+    return _gone(f"/sensores/{sensor_id}")
 
 
 @router.get("/zonas/{site_id}", response_class=HTMLResponse)
@@ -817,7 +936,7 @@ def componentes_page(
     )
 
 
-def _lab_page(request, db, user, title: str, body: str) -> HTMLResponse:
+def _lab_resultados_context(db, user, *, tab: str = "overview") -> dict:
     from app.modules.forecasting.models import BenchmarkRun
     from app.modules.ml_training.models import ModelRegistry
 
@@ -832,54 +951,65 @@ def _lab_page(request, db, user, title: str, body: str) -> HTMLResponse:
     if active is not None and active.algorithm == "persistencia":
         beats = False
     report = runs[0].selection_report if runs else ""
+    return {
+        "tab": tab,
+        "runs": runs,
+        "report": report or copy.EMPTY.tabla,
+        "active_model": active.algorithm if active else copy.NO_MODEL,
+        "beats_persistence": beats,
+        "can_promote": "models.promote" in user.permission_codes,
+    }
+
+
+@router.get("/laboratorio/resultados", response_class=HTMLResponse)
+def laboratorio_resultados(
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    _: CanTrain,
+    tab: str = Query("overview"),
+) -> HTMLResponse:
+    if tab not in copy.LAB_TABS:
+        tab = "overview"
+    ctx = _lab_resultados_context(db, user, tab=tab)
     return _render(
         request,
         "laboratorio/resultados.html",
         user,
-        title=title,
+        title=copy.LAB_TABS.get(tab, copy.LAB_TABS["overview"]),
         active_nav="laboratorio",
-        body=body,
-        runs=runs,
-        report=report or "Todavía no hay una corrida comparada.",
-        active_model=active.algorithm if active else "sin modelo activo",
-        beats_persistence=beats,
-        can_promote="models.promote" in user.permission_codes,
+        **ctx,
     )
 
 
-@router.get("/laboratorio/resultados", response_class=HTMLResponse)
-def laboratorio_resultados(request: Request, db: DbSession, user: CurrentUser, _: CanTrain) -> HTMLResponse:
-    return _lab_page(request, db, user, "Resultados", "Corridas comparadas con datos reales, fuera de muestra.")
+@router.get("/laboratorio/por-que-gano")
+def laboratorio_porque() -> RedirectResponse:
+    return _gone("/laboratorio/resultados?tab=por-que-gano")
 
 
-@router.get("/laboratorio/por-que-gano", response_class=HTMLResponse)
-def laboratorio_porque(request: Request, db: DbSession, user: CurrentUser, _: CanTrain) -> HTMLResponse:
-    return _lab_page(request, db, user, "Por qué ganó", "Criterio por criterio de la selección.")
+@router.get("/laboratorio/contra-realidad")
+def laboratorio_realidad() -> RedirectResponse:
+    return _gone("/laboratorio/resultados?tab=contra-realidad")
 
 
-@router.get("/laboratorio/contra-realidad", response_class=HTMLResponse)
-def laboratorio_realidad(request: Request, db: DbSession, user: CurrentUser, _: CanTrain) -> HTMLResponse:
-    return _lab_page(request, db, user, "Pronóstico contra realidad", "Lo medido y lo esperado, fuera de muestra.")
+@router.get("/laboratorio/curva")
+def laboratorio_curva() -> RedirectResponse:
+    return _gone("/laboratorio/resultados?tab=curva")
 
 
-@router.get("/laboratorio/curva", response_class=HTMLResponse)
-def laboratorio_curva(request: Request, db: DbSession, user: CurrentUser, _: CanTrain) -> HTMLResponse:
-    return _lab_page(request, db, user, "Curva de decisión", "Avisos a tiempo frente a avisos innecesarios por turno.")
+@router.get("/laboratorio/calibracion")
+def laboratorio_calibracion() -> RedirectResponse:
+    return _gone("/laboratorio/resultados?tab=calibracion")
 
 
-@router.get("/laboratorio/calibracion", response_class=HTMLResponse)
-def laboratorio_calibracion(request: Request, db: DbSession, user: CurrentUser, _: CanTrain) -> HTMLResponse:
-    return _lab_page(request, db, user, "Calibración", "Cobertura real frente a la cobertura pedida, por horizonte.")
+@router.get("/laboratorio/que-mira")
+def laboratorio_que_mira() -> RedirectResponse:
+    return _gone("/laboratorio/resultados?tab=que-mira")
 
 
-@router.get("/laboratorio/que-mira", response_class=HTMLResponse)
-def laboratorio_que_mira(request: Request, db: DbSession, user: CurrentUser, _: CanTrain) -> HTMLResponse:
-    return _lab_page(request, db, user, "Qué mira el modelo", "Atribución del modelo activo, cuando el método existe.")
-
-
-@router.get("/laboratorio/ficha", response_class=HTMLResponse)
-def laboratorio_ficha(request: Request, db: DbSession, user: CurrentUser, _: CanTrain) -> HTMLResponse:
-    return _lab_page(request, db, user, "Ficha del modelo", "Librería, versión, pesos y limitaciones.")
+@router.get("/laboratorio/ficha")
+def laboratorio_ficha() -> RedirectResponse:
+    return _gone("/laboratorio/resultados?tab=ficha")
 
 
 @router.get("/turno", response_class=HTMLResponse)
@@ -889,19 +1019,32 @@ def revisar_turno(
     user: CurrentUser,
     _: CanPred,
     day: Optional[str] = None,
+    shift: str = Query("manana", pattern="^(manana|tarde|noche)$"),
 ) -> HTMLResponse:
+    from datetime import date as date_cls
+
     from app.modules.sensors_ingestion.models import GasReading
     from sqlalchemy import func
 
     latest = db.query(func.max(GasReading.tiempo_inicio)).scalar()
-    label = str(day or (latest.date() if latest else ""))
+    default_day = latest.date() if latest else date_cls.today()
+    try:
+        picked = date_cls.fromisoformat(day) if day else default_day
+    except ValueError:
+        picked = default_day
+    review = dash_service.shift_review(db, day=picked, shift=shift, user=user)
+    has_data = latest is not None and picked <= latest.date()
     return _render(
         request,
         "operacion/turno.html",
         user,
-        title="Revisar un turno",
+        title=copy.TURNO["title"],
         active_nav="historial",
-        day_label=label or "sin fecha",
+        day_value=picked.isoformat(),
+        shift_value=shift,
+        review=review,
+        has_readings=bool(has_data),
+        can_resolve="alerts.resolve" in user.permission_codes,
     )
 
 

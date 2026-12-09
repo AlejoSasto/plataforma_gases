@@ -1,0 +1,105 @@
+/* =====================================================================
+   VIGÍA — Movimiento, profundidad y 3D (Plan 27.5)
+   Solo se animan transform y opacity. Todo lo decorativo se apaga con
+   prefers-reduced-motion, con [data-motion="reduce"] (Mi cuenta) y con
+   [data-alert="on"] (hay Actuar ya o Evacuar en pantalla).
+   ===================================================================== */
+
+/* ---------- Profundidad ---------- */
+body { background: linear-gradient(180deg, var(--surface) 0, var(--bg) 320px) no-repeat, var(--bg); }
+.card-vigia, .panel, .state-line { box-shadow: var(--shadow-1, none), inset 0 1px 0 color-mix(in srgb, var(--c-blanco) 70%, transparent); }
+[data-theme="noche"] .card-vigia, [data-theme="noche"] .panel, [data-theme="noche"] .state-line,
+[data-theme="sala"] .card-vigia, [data-theme="sala"] .panel, [data-theme="sala"] .state-line { box-shadow: var(--shadow-1, none); }
+.topbar { transition: background-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+.topbar.is-scrolled {
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  -webkit-backdrop-filter: saturate(140%) blur(10px); backdrop-filter: saturate(140%) blur(10px);
+  box-shadow: var(--shadow-1, none);
+}
+
+/* ---------- Microinteracciones ---------- */
+.btn { transition: transform var(--dur-fast) var(--ease), box-shadow var(--dur) var(--ease), background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease); }
+.btn:hover:not(:disabled):not(.btn-link):not(.btn-icon) { transform: translateY(-1px); }
+.btn-primary:hover:not(:disabled) { box-shadow: var(--vg-btn-shine), 0 6px 14px var(--accent-shadow, color-mix(in srgb, var(--accent) 30%, transparent)); }
+.btn:active:not(:disabled) { transform: translateY(1px) scale(.99); box-shadow: none; }
+.btn.is-loading .bi { animation: vg-spin 900ms linear infinite; }
+@keyframes vg-spin { to { transform: rotate(360deg); } }
+
+.card-interactive { transition: transform 180ms var(--ease), box-shadow 180ms var(--ease), border-color 180ms var(--ease); }
+.card-interactive:hover, .card-interactive:focus-within { transform: translateY(-2px); box-shadow: var(--shadow-2, var(--shadow-float)); }
+
+.rail__link, .rail .nav-link {
+  background-image: linear-gradient(90deg, var(--surface-2), var(--surface-2));
+  background-repeat: no-repeat; background-size: 0 100%;
+  transition: background-size 180ms var(--ease), color var(--dur) var(--ease);
+}
+.rail__link:hover, .rail .nav-link:hover { background-size: 100% 100%; }
+.rail__link[aria-current="page"], .rail .nav-link[aria-current="page"] { background-image: none; }
+
+/* Halo que pulsa en Actuar ya y Evacuar (nunca se pausa por alerta: es el aviso) */
+.st-badge--actuar, .st-badge--evacuar, .st-dot--actuar, .st-dot--evacuar { position: relative; isolation: isolate; }
+.st-badge--actuar::after, .st-badge--evacuar::after, .st-dot--actuar::after, .st-dot--evacuar::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+  background: var(--st-solid); opacity: 0; transform: scale(1);
+  animation: vg-halo 1.6s var(--ease) infinite;
+}
+@keyframes vg-halo { 0% { opacity: .45; transform: scale(1); } 100% { opacity: 0; transform: scale(1.6); } }
+.st-badge--actuar::after, .st-badge--evacuar::after { animation-name: vg-halo-badge; }
+@keyframes vg-halo-badge { 0% { opacity: .35; transform: scale(1, 1); } 100% { opacity: 0; transform: scale(1.12, 1.5); } }
+
+/* Toast y modal */
+.toast.showing, .toast.show { animation: vg-rise 220ms var(--ease) both; }
+@keyframes vg-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.modal.fade .modal-dialog { transform: scale(.98); opacity: 0; transition: transform 200ms var(--ease), opacity 200ms var(--ease); }
+.modal.show .modal-dialog { transform: none; opacity: 1; }
+
+/* Esqueleto de carga */
+.skeleton { animation: vg-shimmer 1.2s linear infinite; }
+@keyframes vg-shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+
+/* ---------- Inclinación 3D ---------- */
+.tilt {
+  transform-style: preserve-3d;
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(0);
+  transition: transform 240ms var(--ease), box-shadow 240ms var(--ease);
+  will-change: transform;
+}
+.tilt:hover { box-shadow: var(--shadow-2, var(--shadow-float)); }
+.tilt__layer { transform: translateZ(18px); }
+.icon-tile.tilt:hover { --rx: 6deg; --ry: -6deg; }
+
+/* ---------- Pantallas y fragmentos ---------- */
+.flash { animation: vg-flash 900ms var(--ease) both; }
+@keyframes vg-flash { from { box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--accent-soft) 85%, transparent); } to { box-shadow: inset 0 0 0 999px transparent; } }
+.enter-stagger > * { animation: vg-enter 480ms var(--ease) both; animation-delay: calc(var(--i, 0) * 40ms); }
+@keyframes vg-enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.state-line.is-flip-out { animation: vg-flip-out 150ms var(--ease) both; transform-origin: 50% 50%; }
+.state-line.is-flip-in { animation: vg-flip-in 150ms var(--ease) both; transform-origin: 50% 50%; }
+@keyframes vg-flip-out { from { transform: perspective(900px) rotateX(0); opacity: 1; } to { transform: perspective(900px) rotateX(90deg); opacity: 0; } }
+@keyframes vg-flip-in { from { transform: perspective(900px) rotateX(-90deg); opacity: 0; } to { transform: perspective(900px) rotateX(0); opacity: 1; } }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 200ms; }
+::view-transition-group(state-banner), ::view-transition-group(page-title) { animation-duration: 300ms; animation-timing-function: var(--ease); }
+
+/* ---------- Apagar lo decorativo ---------- */
+[data-alert="on"] .motion-decor,
+[data-alert="on"] .enter-stagger > *,
+[data-alert="on"] .card-interactive,
+[data-alert="on"] .rail__link, [data-alert="on"] .rail .nav-link { animation: none !important; transition: none !important; }
+[data-alert="on"] .card-interactive:hover, [data-alert="on"] .card-interactive:focus-within { transform: none; }
+[data-motion="reduce"] .tilt, [data-alert="on"] .tilt { transform: none !important; }
+
+[data-motion="reduce"] *, [data-motion="reduce"] *::before, [data-motion="reduce"] *::after {
+  animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important;
+}
+[data-motion="reduce"] .btn:hover, [data-motion="reduce"] .btn:active,
+[data-motion="reduce"] .card-interactive:hover, [data-motion="reduce"] .card-interactive:focus-within { transform: none; }
+[data-motion="reduce"] .st-badge::after, [data-motion="reduce"] .st-dot::after { animation: none; opacity: .3; transform: scale(1.25); }
+[data-motion="reduce"] ::view-transition-group(*), [data-motion="reduce"] ::view-transition-old(*), [data-motion="reduce"] ::view-transition-new(*) { animation: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
+  .tilt { transform: none !important; }
+  .btn:hover, .btn:active, .card-interactive:hover, .card-interactive:focus-within { transform: none; }
+  .st-badge::after, .st-dot::after { animation: none; opacity: .3; transform: scale(1.25); }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}

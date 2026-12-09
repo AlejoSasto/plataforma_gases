@@ -1,0 +1,6 @@
+<svg class="illo" viewBox="0 0 160 104" role="img" aria-hidden="true">
+  <path d="M12 78 V36 H148 V78" fill="var(--surface-sunk)" stroke="currentColor" stroke-width="2"/>
+  <path d="M12 36 Q80 8 148 36" fill="none" stroke="currentColor" stroke-width="2"/>
+  <circle cx="74" cy="56" r="10" fill="none" stroke="var(--accent)" stroke-width="2"/>
+  <path d="M82 64 L94 76" stroke="var(--accent)" stroke-width="2"/>
+</svg>

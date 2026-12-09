@@ -67,7 +67,7 @@ All features live in `app/modules/<name>/` with consistent layout: `models.py`, 
 Forecast models live in `ml_core/forecasting/adapters/`. Ensemble over Persistence, ETS, LightGBM, LSTM, TFT, Chronos, TimesFM — predicts gas concentration at 6/12/18 min with conformal quantiles. Tracking via MLflow.
 
 ### Frontend
-Server-rendered Jinja2. No Bootstrap, no CDN resources — everything is local. Design system defined in `app/static/css/tokens.css` (Plan 21). ECharts 5 for charts, Lucide sprite for icons, htmx for interactivity.
+Server-rendered Jinja2. **Bootstrap 5.3 local** with Vigía theme (`vigia-bootstrap.css`); Bootstrap Icons; Three.js only for the mine cross-section. No CDN. Design tokens in `app/static/css/tokens.css` (Plan 27 «Páramo»). IBM Plex Sans / Sans Condensed / Mono. ECharts 5 for charts, htmx for interactivity.
 
 ### Startup Sequence
 `app/main.py` → hydrate gas catalog → rebuild assistant index → start ETL inbox scheduler → start forecast scheduler.

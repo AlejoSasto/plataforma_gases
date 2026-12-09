@@ -1,0 +1,97 @@
+/* Tema Bootstrap 5.3 ← tokens Vigía «Páramo» (Plan 27.2). Sin colores nuevos. */
+:root, [data-bs-theme="light"] {
+  --bs-body-bg: var(--bg);
+  --bs-body-color: var(--text);
+  --bs-secondary-color: var(--text-2);
+  --bs-tertiary-color: var(--text-3);
+  --bs-secondary-bg: var(--surface-2);
+  --bs-tertiary-bg: var(--surface-sunk);
+  --bs-border-color: var(--border);
+  --bs-border-color-translucent: var(--border);
+  --bs-emphasis-color: var(--text);
+  --bs-primary: var(--accent);
+  --bs-primary-rgb: 14, 90, 107;
+  --bs-primary-text-emphasis: var(--accent-hover);
+  --bs-primary-bg-subtle: var(--accent-soft);
+  --bs-primary-border-subtle: #B9DBE1;
+  --bs-link-color: var(--accent);
+  --bs-link-color-rgb: 14, 90, 107;
+  --bs-link-hover-color: var(--accent-hover);
+  --bs-link-hover-color-rgb: 10, 68, 82;
+  --bs-focus-ring-color: rgba(14, 90, 107, 0.35);
+  --bs-body-font-family: var(--font-ui);
+  --bs-body-font-size: var(--fs-body);
+  --bs-body-line-height: var(--lh-body);
+  --bs-border-radius: var(--r-ctrl);
+  --bs-border-radius-lg: var(--r-panel);
+  --bs-border-radius-xl: var(--r-sheet);
+  --bs-border-radius-pill: var(--r-chip);
+  --bs-box-shadow-sm: var(--shadow-1);
+  --bs-box-shadow: var(--shadow-2);
+  --bs-box-shadow-lg: var(--shadow-float);
+  --bs-breakpoint-xl: 1100px;
+}
+[data-bs-theme="dark"] {
+  --bs-body-bg: var(--bg);
+  --bs-body-color: var(--text);
+  --bs-secondary-color: var(--text-2);
+  --bs-border-color: var(--border);
+  --bs-secondary-bg: var(--surface-2);
+  --bs-tertiary-bg: var(--surface-sunk);
+  --bs-primary-rgb: 124, 195, 207;
+  --bs-link-color: var(--accent);
+  --bs-link-color-rgb: 124, 195, 207;
+}
+.btn-primary {
+  --bs-btn-bg: var(--accent);
+  --bs-btn-border-color: var(--accent);
+  --bs-btn-color: var(--accent-text);
+  --bs-btn-hover-bg: var(--accent-hover);
+  --bs-btn-hover-border-color: var(--accent-hover);
+  --bs-btn-hover-color: var(--accent-text);
+  --bs-btn-active-bg: var(--accent-hover);
+  --bs-btn-active-border-color: var(--accent-hover);
+  --bs-btn-disabled-bg: var(--accent);
+  --bs-btn-disabled-border-color: var(--accent);
+  --bs-btn-focus-shadow-rgb: 14, 90, 107;
+}
+.btn-outline-primary {
+  --bs-btn-color: var(--accent);
+  --bs-btn-border-color: var(--accent);
+  --bs-btn-hover-bg: var(--accent);
+  --bs-btn-hover-border-color: var(--accent);
+  --bs-btn-hover-color: var(--accent-text);
+  --bs-btn-active-bg: var(--accent-hover);
+  --bs-btn-focus-shadow-rgb: 14, 90, 107;
+}
+.form-control, .form-select, .form-check-input { border-color: var(--border-field); }
+.form-control:focus, .form-select:focus {
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+.form-check-input:checked {
+  background-color: var(--accent);
+  border-color: var(--accent);
+}
+.nav-pills {
+  --bs-nav-pills-link-active-bg: var(--accent-soft);
+  --bs-nav-pills-link-active-color: var(--accent);
+}
+.nav-tabs {
+  --bs-nav-tabs-link-active-color: var(--accent);
+  --bs-nav-tabs-link-active-border-color: var(--border) var(--border) var(--surface);
+}
+.page-link {
+  --bs-pagination-color: var(--accent);
+  --bs-pagination-active-bg: var(--accent);
+  --bs-pagination-active-border-color: var(--accent);
+}
+.progress { --bs-progress-bar-bg: var(--accent); }
+
+.btn:focus-visible,
+.form-control:focus-visible,
+.nav-link:focus-visible,
+a:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}

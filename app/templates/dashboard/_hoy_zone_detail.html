@@ -1,0 +1,20 @@
+{% from "components/macros.html" import chart, data_table, empty_state %}
+{% if zone_panel %}
+<section class="card card-vigia border-0 shadow-sm">
+  <div class="card-header bg-transparent border-0"><h2 class="h5 mb-0">{{ zone_panel.title }}</h2></div>
+  <div class="card-body stack">
+    {{ data_table(zone_panel.gas_columns, zone_panel.gas_rows, reading_cols=(1, 2)) }}
+    {% if zone_panel.chart_payload %}
+      {{ chart("now", data_json=zone_panel.chart_payload) }}
+    {% else %}
+      <p class="text-body-secondary mb-0">{{ copy.NO_MODEL }}</p>
+    {% endif %}
+  </div>
+</section>
+{% elif cards %}
+<section class="card card-vigia border-0 shadow-sm">
+  <div class="card-body">
+    {{ empty_state("zonas", copy.EMPTY.hoy_sensores_title, copy.PAGE_PURPOSE.zonas, tone="neutral", compact=true) }}
+  </div>
+</section>
+{% endif %}

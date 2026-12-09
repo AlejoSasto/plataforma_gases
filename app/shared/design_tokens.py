@@ -1,28 +1,62 @@
-"""Tokens de color para pruebas de contraste (espejo de tokens.css)."""
+"""Tokens de color para PDF y pruebas de contraste (espejo de tokens.css Páramo)."""
 
 from __future__ import annotations
 
 LIGHT = {
-    "bg": "#EEF0EF",
+    "bg": "#F3F6F4",
     "surface": "#FFFFFF",
-    "text": "#1A1E24",
-    "text-2": "#4A525E",
-    "accent": "#1C5A8E",
+    "surface-2": "#EBF0ED",
+    "text": "#132420",
+    "text-2": "#3F524C",
+    "text-3": "#56685F",
+    "accent": "#0E5A6B",
+    "border-field": "#738A80",
+    "border": "#D6E0DA",
 }
 
 STATUS = {
-    "normal": {"solid": "#1F8A5B", "soft": "#E5F3EC", "text": "#14603F"},
-    "vigilar": {"solid": "#B97E00", "soft": "#FBF0D6", "text": "#6E4B00"},
-    "actuar": {"solid": "#D2581A", "soft": "#FCE7DA", "text": "#93390A"},
-    "evacuar": {"solid": "#C1262E", "soft": "#FAE3E4", "text": "#921A20"},
-    "sin_datos": {"solid": "#7D8590", "soft": "#ECEEF0", "text": "#454C56"},
+    "normal": {"solid": "#1E7F4F", "soft": "#E6F4EC", "text": "#14583A"},
+    "vigilar": {"solid": "#B08000", "soft": "#FDF3D3", "text": "#5E3D00"},
+    "actuar": {"solid": "#BF3F0B", "soft": "#FDEBE1", "text": "#8A2E08"},
+    "evacuar": {"solid": "#A3141E", "soft": "#FCE6E7", "text": "#7F0F17"},
+    "sin_datos": {"solid": "#6B7584", "soft": "#ECEFF3", "text": "#3A4350"},
 }
 
 SALA = {
-    "bg": "#0F1216",
-    "surface": "#171B21",
-    "text": "#E7EAEE",
-    "accent": "#7FB2E5",
+    "bg": "#0E1214",
+    "surface": "#141A1C",
+    "text": "#E6ECE9",
+    "text-2": "#A7B5AF",
+    "text-3": "#8A9A93",
+    "accent": "#7CC3CF",
+}
+
+SALA_STATUS = {
+    "normal": {"solid": "#3DBE80", "soft": "#10281C", "text": "#86E0B3"},
+    "vigilar": {"solid": "#F5C842", "soft": "#2C220C", "text": "#F8D57A"},
+    "actuar": {"solid": "#FF7A3D", "soft": "#33190C", "text": "#FFB98F"},
+    "evacuar": {"solid": "#FF4F5A", "soft": "#3A1114", "text": "#FFA3A6"},
+    "sin_datos": {"solid": "#8A94A3", "soft": "#1C2129", "text": "#BCC4CF"},
+}
+
+CHART = {
+    "measured": LIGHT["text"],
+    "expected": LIGHT["accent"],
+    "grid": "#E3EAE6",
+    "neutral-1": "#0E5A6B",
+    "neutral-2": "#5E9AA0",
+    "neutral-3": "#3F524C",
+    "neutral-4": "#A9BDB3",
+}
+
+BRAND_REPORT = {
+    "water": LIGHT["accent"],
+    "ink": LIGHT["text"],
+    "accent": LIGHT["accent"],
+    "muted": LIGHT["text-2"],
+    "line": LIGHT["border"],
+    "header_bg": LIGHT["accent"],
+    "soft": LIGHT["surface-2"],
 }
 
 

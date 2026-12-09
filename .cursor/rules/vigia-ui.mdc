@@ -5,27 +5,25 @@ alwaysApply: false
 ---
 # Interfaz Vigía
 
-Fuente de verdad: `planes/21_SISTEMA_DE_DISENO_VIGIA.md` y `app/static/css/tokens.css`.
-Referencia visual: `mockups/vigia-design-kit/mockups/*.html` y `mockups/vigia-design-kit/screenshots/*.png`.
+Fuente de verdad: `docs/planes-ux/00_INDICE_REDISENO_UX.md` y `app/static/css/tokens.css` (paleta «Páramo», Plan 27 v2).
 
 ## Obligatorio
-- Usar SOLO variables de `tokens.css` para color, tipografía, espaciado, radio y sombra. Nunca hex sueltos en templates ni en CSS nuevo.
-- Tipografía: Archivo para toda la interfaz (títulos al 88 % de ancho con `--stretch-display`). Lecturas con `font-variant-numeric: tabular-nums`. IBM Plex Mono SOLO en Laboratorio y Calidad de los datos.
-- Los colores de estado (`--st-*`) se usan SOLO para el estado de los gases. Nunca como decoración ni en botones.
+- Usar SOLO variables de `tokens.css` (mapeadas a `--bs-*` en `vigia-bootstrap.css`). Nunca hex sueltos.
+- Tipografía: **IBM Plex Sans** (UI), **IBM Plex Sans Condensed** (títulos y cifras), **IBM Plex Mono** solo en Laboratorio/Calidad.
+- Los colores de estado (`--st-*`) se usan SOLO para el estado de los gases. Nunca como decoración ni en `btn-success`/`btn-danger` de Bootstrap.
 - Todo estado lleva color + ícono + palabra con el macro `status_badge`. Nunca solo color.
-- Paneles: borde de 1 px y radio `--r-panel`, sin sombra. Sombra solo en elementos flotantes.
-- Íconos: sprite local `static/icons/sprite.svg` (Lucide), con texto o `aria-label`.
-- Recursos locales: nada de CDN (fuentes, ECharts, htmx, íconos viven en `app/static/`).
-- Textos en tipo oración, sin MAYÚSCULAS sostenidas, sin flechas "→" en botones.
-- Componentes como macros en `app/templates/components/`; páginas sobre `layouts/app.html`.
-- Responsivo: bajo 900 px aparece la barra inferior y el corte de la mina pasa a lista de zonas.
-- Accesibilidad: foco visible, `lang="es-CO"`, objetivos de 40 px o más, `aria-live` en la franja de estado.
+- Componentes: Bootstrap 5.3 local (`/static/vendor/bootstrap/5.3.9/`) + piezas propias de Vigía en `components.css`.
+- Íconos: sprite Bootstrap Icons en `/static/vendor/bootstrap-icons/1.13.2/bootstrap-icons.svg` vía macro `icon()` y `ICONS` en `app/shared/icons.py`.
+- Recursos locales: nada de CDN. Three.js solo para el corte 3D de la mina.
+- Textos solo desde `app/shared/copy.py`. Acciones con `PG.action` / `PG.toast` (nunca silencio).
+- Responsivo: <640 móvil, 640–1099 tableta (riel a íconos), ≥1100 escritorio.
+- Accesibilidad: foco visible, `lang="es-CO"`, objetivos ≥44 px, `aria-live` en la franja de estado.
 
 ## Prohibido
-- Bootstrap, Chart.js, Inter o `theme.css` en código nuevo (se retiran en la fase F7 del Plan 18).
-- Tarjetas idénticas con sombra gris, degradados decorativos, etiquetas en mayúsculas sobre títulos.
+- CDN, jQuery, Chart.js, Inter, `theme.css`.
+- Clases semánticas Bootstrap `success`/`warning`/`danger`/`info` en UI operativa.
+- Scripts en línea (CSP `script-src 'self'`); tema en `theme-init.js`.
 
 ## Antes de dar una pantalla por terminada
-1. Captura con los tamaños de `design/tools/screenshots.py` y compárala con su par en `design/screenshots/`.
-2. `python design/tools/check_contrast.py` en verde si tocaste colores.
-3. `python scripts/verify.py --plan 18` en verde.
+1. Revisar a 1440, 1024 y 390 px.
+2. `python scripts/verify.py --fast` (o `--plan 27`) en verde.

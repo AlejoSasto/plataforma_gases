@@ -87,31 +87,74 @@ def _shutdown() -> None:
     shutdown_forecast_scheduler()
 
 
+def _wants_html(request: Request) -> bool:
+    accept = request.headers.get("accept", "")
+    return "text/html" in accept and "application/json" not in accept.split(",")[0]
+
+
+def _error_context(request: Request, title: str) -> dict:
+    """Con sesión, el error se muestra dentro del marco de la app (con menú)."""
+    fallback = {"title": title, "current_user": None, "sala": False}
+    try:
+        from app.core.database import SessionLocal
+        from app.modules.dashboard.nav import template_context
+        from app.shared.dependencies import get_current_user
+
+        db = SessionLocal()
+        try:
+            user = get_current_user(request, db)
+            ctx = template_context(user, title=title, active_nav="")
+        finally:
+            db.close()
+    except Exception:  # noqa: BLE001 — sin sesión válida se usa la página suelta
+        return fallback
+    ctx.setdefault("sala", False)
+    return ctx
+
+
 @app.exception_handler(AppError)
 async def app_error_handler(request: Request, exc: AppError) -> JSONResponse | RedirectResponse | HTMLResponse:
-    accept = request.headers.get("accept", "")
-    wants_html = "text/html" in accept and "application/json" not in accept.split(",")[0]
-    if wants_html:
+    from app.shared import copy
+
+    if _wants_html(request):
         if isinstance(exc, UnauthorizedError):
             return RedirectResponse("/ingresar", status_code=302)
         if exc.status_code == 403:
             return templates.TemplateResponse(
                 request,
                 "errors/403.html",
-                {"title": "Acceso denegado", "message": exc.message, "current_user": None, "sala": False},
+                {**_error_context(request, copy.ERRORS["forbidden_title"]), "message": exc.message},
                 status_code=403,
             )
         if exc.status_code == 404:
             return templates.TemplateResponse(
                 request,
                 "errors/404.html",
-                {"title": "No encontrado", "current_user": None, "sala": False},
+                _error_context(request, copy.ERRORS["not_found_title"]),
                 status_code=404,
             )
     return JSONResponse(
         status_code=exc.status_code,
         content={"error": exc.code, "message": exc.message},
     )
+
+
+@app.exception_handler(Exception)
+async def server_error_handler(request: Request, exc: Exception) -> JSONResponse | HTMLResponse:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from app.shared import copy
+
+    if _wants_html(request):
+        hora = datetime.now(ZoneInfo("America/Bogota")).strftime("%H:%M")
+        return templates.TemplateResponse(
+            request,
+            "errors/500.html",
+            {**_error_context(request, copy.ERRORS["server_title"]), "hora": hora},
+            status_code=500,
+        )
+    return JSONResponse(status_code=500, content={"error": "server_error", "message": copy.ERRORS["request"]})
 
 
 @app.get("/health")

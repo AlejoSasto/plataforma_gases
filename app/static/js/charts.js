@@ -7,6 +7,10 @@
     return (v && v.trim()) || fallback;
   }
 
+  function t(key) {
+    return PG.t ? PG.t(key) : "";
+  }
+
   function fmtNum(v) {
     if (v == null || Number.isNaN(Number(v))) return "—";
     return Number(v).toLocaleString("es-CO", { maximumFractionDigits: 2 });
@@ -46,13 +50,13 @@
     box.className = "chart-empty";
     box.setAttribute("role", "status");
     const p = document.createElement("p");
-    p.textContent = text || "Este sensor no tiene lecturas en este periodo";
+    p.textContent = text || t("charts.empty_generic");
     box.appendChild(p);
     if (retryUrl) {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "btn btn--ghost";
-      btn.textContent = "Reintentar";
+      btn.className = "btn btn-light border";
+      btn.textContent = t("errors.chart_action");
       btn.addEventListener("click", function () {
         el.removeAttribute("data-booted");
         initCharts(el.parentElement || document);
@@ -70,11 +74,11 @@
   }
 
   function baseOption() {
-    const text = cssVar("--text-2", "#5A6472");
-    const border = cssVar("--border", "#E3E5E8");
-    const accent = cssVar("--chart-expected", cssVar("--accent", "#1C5A8E"));
+    const text = cssVar("--text-2", "#455061");
+    const border = cssVar("--border", "#DDE2E8");
+    const accent = cssVar("--chart-expected", cssVar("--accent", "#0E5A6B"));
     return {
-      textStyle: { fontFamily: cssVar("--font-ui", "Archivo, sans-serif"), color: text },
+      textStyle: { fontFamily: cssVar("--font-ui", "IBM Plex Sans, Segoe UI, sans-serif"), color: text },
       grid: { left: 48, right: 16, top: 24, bottom: 32 },
       tooltip: {
         trigger: "axis",
@@ -110,7 +114,7 @@
         axisLabel: { formatter: function (v) { return fmtNum(v); } },
         splitLine: { lineStyle: { type: "dashed", color: border } },
       },
-      color: [accent, cssVar("--st-vigilar", "#C98A04")],
+      color: [accent, cssVar("--st-vigilar", "#B08000")],
     };
   }
 
@@ -120,7 +124,7 @@
     const measured = (data.measured || []).map(asPair);
     const expected = (data.expected || []).map(asPair);
     if (!measured.length && !expected.length) {
-      showMessage(el, data.empty_message || "Este sensor no tiene lecturas en este periodo");
+      showMessage(el, data.empty_message || t("charts.empty"));
       return null;
     }
     dispose(el);
@@ -128,7 +132,7 @@
     const band = (data.band || []).map(asBand);
     const markLine = {
       symbol: "none",
-      lineStyle: { color: cssVar("--text-3", "#8A93A0") },
+      lineStyle: { color: cssVar("--text-3", "#5B6676") },
       data: [{ xAxis: data.now || data.reference_time, label: { formatter: "Ahora" } }].concat(
         (data.thresholds || []).map((th) => ({
           yAxis: th.value,
@@ -154,7 +158,7 @@
           type: "line",
           data: band.map((b) => [b[0], (b[2] != null && b[1] != null ? b[2] - b[1] : null)]),
           lineStyle: { opacity: 0 },
-          areaStyle: { color: cssVar("--accent-soft", "#E8EEF6"), opacity: 0.9 },
+          areaStyle: { color: cssVar("--accent-soft", "#ECEFFB"), opacity: 0.9 },
           stack: "band",
           symbol: "none",
           z: 1,
@@ -164,7 +168,7 @@
           type: "line",
           data: measured,
           showSymbol: false,
-          lineStyle: { width: 2.2, color: cssVar("--chart-measured", "#1A1E24") },
+          lineStyle: { width: 2.2, color: cssVar("--chart-measured", "#14191F") },
           markLine: markLine,
           z: 3,
         },
@@ -176,7 +180,7 @@
           lineStyle: {
             width: 2,
             type: "dashed",
-            color: cssVar("--st-vigilar", "#C98A04"),
+            color: cssVar("--st-vigilar", "#B08000"),
           },
           z: 4,
         },
@@ -195,7 +199,7 @@
       return p;
     });
     if (!measured.length) {
-      showMessage(el, data.empty_message || "Este sensor no tiene lecturas en este periodo");
+      showMessage(el, data.empty_message || t("charts.empty"));
       return null;
     }
     dispose(el);
@@ -212,7 +216,7 @@
           type: "line",
           data: measured,
           showSymbol: false,
-          lineStyle: { width: 2.2, color: cssVar("--chart-measured", "#1A1E24") },
+          lineStyle: { width: 2.2, color: cssVar("--chart-measured", "#14191F") },
           markArea: { data: markArea, silent: true },
         },
       ],
@@ -226,7 +230,7 @@
     clearMessage(el);
     const items = data.items || data.trend || [];
     if (!items.length) {
-      showMessage(el, data.empty_message || "Aún no hay cifras de anticipación para graficar");
+      showMessage(el, data.empty_message || t("charts.empty_lead"));
       return null;
     }
     dispose(el);
@@ -243,7 +247,7 @@
             type: "bar",
             data: values,
             barWidth: 16,
-            itemStyle: { color: cssVar("--accent", "#1C5A8E"), borderRadius: 6 },
+            itemStyle: { color: cssVar("--accent", "#0E5A6B"), borderRadius: 6 },
             label: { show: true, position: "right", formatter: function (p) { return fmtNum(p.value); } },
           },
         ],
@@ -262,18 +266,18 @@
     const categories = data.categories || [];
     const values = data.values || [];
     if (!categories.length) {
-      showMessage(el, data.empty_message || "No hay datos para este gráfico");
+      showMessage(el, data.empty_message || t("charts.empty_generic"));
       return null;
     }
     dispose(el);
     const chart = echarts.init(el, null, { renderer: "svg" });
     chart.setOption(Object.assign(baseOption(), {
-      xAxis: { type: "category", data: categories, axisLabel: { color: cssVar("--chart-axis", "#5C6770") } },
-      yAxis: { type: "value", axisLabel: { color: cssVar("--chart-axis", "#5C6770") }, splitLine: { lineStyle: { color: cssVar("--chart-grid", "#E6E1D8") } } },
+      xAxis: { type: "category", data: categories, axisLabel: { color: cssVar("--chart-axis", "#455061") } },
+      yAxis: { type: "value", axisLabel: { color: cssVar("--chart-axis", "#455061") }, splitLine: { lineStyle: { color: cssVar("--chart-grid", "#E6EAEF") } } },
       series: [{
         type: "bar",
         data: values,
-        itemStyle: { color: cssVar("--accent", "#1E3A5F") },
+        itemStyle: { color: cssVar("--accent", "#0E5A6B") },
       }],
     }), true);
     return chart;
@@ -314,7 +318,7 @@
           })
           .then((data) => runKind(el, kind, data))
           .catch(function () {
-            showMessage(el, "No pudimos cargar el gráfico. Intenta de nuevo", url);
+            showMessage(el, t("errors.chart"), url);
           });
       } else {
         runKind(el, kind, payload);

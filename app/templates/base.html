@@ -1,24 +1,35 @@
 <!DOCTYPE html>
-<html lang="es-CO" {% if sala %}data-theme="sala"{% endif %}>
+<html lang="es-CO" data-bs-theme="{% if sala %}dark{% else %}light{% endif %}" {% if sala %}data-theme="sala"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ title or copy.BRAND }}{% endblock %} — {{ copy.BRAND }}</title>
   <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/static/fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/ibm-plex-sans-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="/static/js/theme-init.js"></script>
+  <link href="/static/vendor/bootstrap/5.3.9/css/bootstrap.min.css" rel="stylesheet">
   <link href="/static/css/tokens.css" rel="stylesheet">
+  <link href="/static/css/vigia-bootstrap.css" rel="stylesheet">
   <link href="/static/css/base.css" rel="stylesheet">
   <link href="/static/css/components.css" rel="stylesheet">
   <link href="/static/css/layout.css" rel="stylesheet">
+  <link href="/static/css/motion.css" rel="stylesheet">
   {% block head %}{% endblock %}
 </head>
-<body>
+<body data-page="{{ active_nav or '' }}" {% if current_user %}data-user="{{ current_user.id }}"{% endif %}>
 {% from "components/macros.html" import icon %}
+<a class="skip-link" href="#contenido">{{ copy.NAV.saltar }}</a>
 {% if current_user and not sala %}
+  {% set permissions = permissions if permissions is defined else [] %}
+  {% set nav_groups = nav_groups if nav_groups is defined else [] %}
   {% set _who = current_user.full_name or current_user.email %}
   {% set _parts = _who.split() %}
   {% set initials = (_parts[0][:1] ~ (_parts[1][:1] if _parts|length > 1 else ''))|upper %}
+  {% set badge = alert_badge if alert_badge is defined else {"count": 0, "level": "normal"} %}
+  {% set fresh = freshness if freshness is defined else {"state": "fresh", "label": ""} %}
   <div class="app">
-    <nav class="rail" id="app-sidebar" aria-label="Navegación principal">
+    <nav class="rail" id="app-sidebar" aria-label="{{ copy.NAV.menu }}">
       <a class="rail__brand" href="/">
         <img src="/static/img/isotipo.svg" alt="">
         <div>
@@ -26,102 +37,97 @@
           <span>{{ copy.BRAND_SUB }}</span>
         </div>
       </a>
-      <div class="rail__strata" aria-hidden="true"></div>
+      {% for group in nav_groups %}
       <div class="rail__group">
-        <div class="rail__group-title">{{ copy.NAV_GROUP.operacion }}</div>
-        <a class="rail__link" href="/" {% if active_nav == 'hoy' %}aria-current="page"{% endif %}>{{ icon("house") }} {{ copy.NAV.hoy }}</a>
-        {% if 'alerts.view' in permissions %}
-        <a class="rail__link" href="/avisos" {% if active_nav == 'avisos' %}aria-current="page"{% endif %}>{{ icon("bell") }} {{ copy.NAV.avisos }}</a>
-        {% endif %}
-        {% if 'status.view' in permissions or 'predictions.view' in permissions or 'history.view' in permissions %}
-        <a class="rail__link" href="/zonas" {% if active_nav == 'zonas' %}aria-current="page"{% endif %}>{{ icon("map-pinned") }} {{ copy.NAV.zonas }}</a>
-        <a class="rail__link" href="/historial" {% if active_nav == 'historial' %}aria-current="page"{% endif %}>{{ icon("history") }} {{ copy.NAV.historial }}</a>
-        {% endif %}
-      </div>
-      {% if 'reports.export' in permissions or 'audit.view' in permissions or 'admin' in roles %}
-      <div class="rail__group">
-        <div class="rail__group-title">{{ copy.NAV_GROUP.seguimiento }}</div>
-        {% if 'reports.export' in permissions %}
-        <a class="rail__link" href="/informes" {% if active_nav == 'informes' %}aria-current="page"{% endif %}>{{ icon("file-text") }} {{ copy.NAV.informes }}</a>
-        {% endif %}
-        <a class="rail__link" href="/confiabilidad" {% if active_nav == 'confiabilidad' %}aria-current="page"{% endif %}>{{ icon("gauge") }} {{ copy.NAV.confiabilidad }}</a>
-        <a class="rail__link" href="/resumen" {% if active_nav == 'resumen' %}aria-current="page"{% endif %}>{{ icon("gauge") }} {{ copy.NAV.resumen }}</a>
-      </div>
-      {% endif %}
-      {% if 'sensors.manage' in permissions or 'data.upload' in permissions or 'data.quality.view' in permissions or 'models.train' in permissions or 'thresholds.manage' in permissions %}
-      <div class="rail__group">
-        <div class="rail__group-title">{{ copy.NAV_GROUP.datos }}</div>
-        {% if 'sensors.manage' in permissions or 'data.upload' in permissions %}
-        <a class="rail__link" href="/datos/cargar" {% if active_nav == 'cargar' %}aria-current="page"{% endif %}>{{ icon("upload") }} {{ copy.NAV.cargar }}</a>
-        {% endif %}
-        {% if 'data.quality.view' in permissions or 'sensors.manage' in permissions %}
-        <a class="rail__link" href="/datos/calidad" {% if active_nav == 'calidad' %}aria-current="page"{% endif %}>{{ icon("database") }} {{ copy.NAV.calidad }}</a>
-        {% endif %}
-        {% if 'thresholds.manage' in permissions or 'sensors.manage' in permissions %}
-        <a class="rail__link" href="/ajustes/limites" {% if active_nav == 'ajustes' %}aria-current="page"{% endif %}>{{ icon("sliders-horizontal") }} {{ copy.NAV.ajustes }}</a>
-        {% endif %}
-        {% if 'models.train' in permissions %}
-        <a class="rail__link" href="/laboratorio" {% if active_nav == 'laboratorio' %}aria-current="page"{% endif %}>{{ icon("flask-conical") }} {{ copy.NAV.laboratorio }} <span class="rail__tech">Técnico</span></a>
-        {% endif %}
-      </div>
-      {% endif %}
-      {% if 'users.manage' in permissions or 'stakeholders.manage' in permissions or 'audit.view' in permissions or 'kiosk.manage' in permissions %}
-      <div class="rail__group">
-        <div class="rail__group-title">{{ copy.NAV_GROUP.admin }}</div>
-        {% if 'users.manage' in permissions %}
-        <a class="rail__link" href="/equipo" {% if active_nav == 'equipo' %}aria-current="page"{% endif %}>{{ icon("users") }} {{ copy.NAV.equipo }}</a>
-        {% endif %}
-        {% if 'kiosk.manage' in permissions %}
-        <a class="rail__link" href="/pantallas" {% if active_nav == 'pantallas' %}aria-current="page"{% endif %}>{{ icon("monitor") }} {{ copy.NAV.pantallas }}</a>
-        {% endif %}
-        {% if 'stakeholders.manage' in permissions %}
-        <a class="rail__link" href="/contactos" {% if active_nav == 'contactos' %}aria-current="page"{% endif %}>{{ icon("users") }} {{ copy.NAV.contactos }}</a>
-        {% endif %}
-        {% if 'audit.view' in permissions %}
-        <a class="rail__link" href="/bitacora" {% if active_nav == 'bitacora' %}aria-current="page"{% endif %}>{{ icon("scroll-text") }} {{ copy.NAV.bitacora }}</a>
-        {% endif %}
-        <a class="rail__link" href="/ayuda" {% if active_nav == 'ayuda' %}aria-current="page"{% endif %}>{{ icon("file-text") }} {{ copy.NAV.ayuda }}</a>
-      </div>
-      {% endif %}
-      <div class="rail__foot">
-        <div class="avatar">{{ initials }}</div>
-        <a class="rail__who" href="/mi-cuenta">
-          <strong>{{ current_user.full_name or current_user.email }}</strong>
-          <span>{{ copy.NAV.cuenta }}</span>
+        <div class="rail__group-title">{{ copy.NAV_GROUP[group.key] }}</div>
+        {% for item in group["items"] %}
+        <a class="rail__link" href="{{ item.href }}" title="{{ copy.NAV[item.key] }}" {% if active_nav == item.key %}aria-current="page"{% endif %}>
+          {{ icon(item.icon) }}
+          <span class="rail__label">{{ copy.NAV[item.key] }}</span>
+          {% if item.key == "avisos" and badge.count %}
+          <span class="rail__count rail__count--{{ badge.level }}" aria-label="{{ badge.count }} {{ copy.NAV.avisos }}">{{ badge.count }}</span>
+          {% endif %}
+          {% if item.technical %}<span class="rail__tech">{{ copy.TECH_LABEL }}</span>{% endif %}
         </a>
+        {% endfor %}
+      </div>
+      {% endfor %}
+      <div class="rail__foot">
+        <a class="rail__link" href="/ayuda" title="{{ copy.NAV.ayuda }}" {% if active_nav == 'ayuda' %}aria-current="page"{% endif %}>{{ icon("ayuda") }} <span class="rail__label">{{ copy.NAV.ayuda }}</span></a>
+        <a class="rail__link" href="/mi-cuenta" title="{{ copy.NAV.cuenta }}">{{ icon("cuenta") }} <span class="rail__label">{{ initials }} · {{ copy.NAV.cuenta }}</span></a>
+        <button class="rail__link" type="button" id="logout-btn">{{ icon("salir") }} <span class="rail__label">{{ copy.NAV.salir }}</span></button>
       </div>
     </nav>
     <button class="rail-backdrop" type="button" id="rail-backdrop" aria-label="{{ copy.NAV.cerrar_menu }}"></button>
     <div class="main">
       <header class="topbar">
-        <button class="icon-btn" type="button" id="sidebar-toggle" aria-label="{{ copy.NAV.menu }}" aria-expanded="false" aria-controls="app-sidebar">{{ icon("sliders-horizontal") }}</button>
-        <div class="topbar__site">{{ icon("map-pinned", 16) }} {{ copy.MINE_LABEL }}</div>
-        <div class="topbar__live"><span class="dot-live" aria-hidden="true"></span>{{ data_as_of_label() }}</div>
+        <button class="btn btn-icon" type="button" id="sidebar-toggle" aria-label="{{ copy.NAV.menu }}" aria-expanded="false" aria-controls="app-sidebar">{{ icon("menu") }}</button>
+        <nav class="crumbs" aria-label="{{ copy.NAV.volver }}">
+          {% block breadcrumbs %}<span aria-current="page">{{ title or copy.NAV.hoy }}</span>{% endblock %}
+        </nav>
+        <div class="topbar__live">
+          <span class="dot-live{% if fresh.state == 'late' %} dot-live--late{% elif fresh.state == 'stale' %} dot-live--stale{% endif %}" aria-hidden="true"></span>
+          <span>{{ fresh.label }}</span>
+        </div>
         <div class="topbar__spacer"></div>
         {% block topbar_extra %}{% endblock %}
         {% if assistant_on() %}
-        <button class="icon-btn" type="button" id="ask-open" data-ask-open aria-label="{{ copy.ASK }}">{{ icon("message-circle") }}</button>
+        <button class="btn btn-icon" type="button" id="ask-open" data-ask-open aria-label="{{ copy.ASK }}">{{ icon("preguntar") }}</button>
         {% endif %}
         {% if 'alerts.view' in permissions %}
-        <a class="icon-btn" href="/avisos" aria-label="Avisos">{{ icon("bell") }}</a>
+        <a class="btn btn-icon st-{{ badge.level|status_key }}" href="/avisos" aria-label="{{ copy.NAV.avisos }}{% if badge.count %}: {{ badge.count }} {{ copy.OPEN_ALERTS|lower }}{% endif %}">
+          {{ icon("avisos") }}
+          {% if badge.count %}<span class="count" aria-hidden="true">{{ badge.count }}</span>{% endif %}
+        </a>
         {% endif %}
-        <button class="icon-btn" type="button" id="logout-btn" aria-label="Salir">{{ icon("log-out") }}</button>
+        <a class="btn btn-icon" href="/ayuda" aria-label="{{ copy.NAV.ayuda }}">{{ icon("ayuda") }}</a>
       </header>
+      {% if fresh.state == "stale" %}
+      <div class="freshness-banner" role="status">{{ fresh.label }}</div>
+      {% endif %}
       <main class="content" id="contenido">
         {% block content %}{% endblock %}
       </main>
     </div>
   </div>
-  <nav class="mobile-nav" aria-label="Navegación">
-    <a href="/" {% if active_nav == 'hoy' %}aria-current="page"{% endif %}>{{ icon("house") }}Hoy</a>
+  <nav class="mobile-nav" aria-label="{{ copy.NAV.menu }}">
+    <a href="/" {% if active_nav == 'hoy' %}aria-current="page"{% endif %}>{{ icon("hoy") }}{{ copy.NAV.hoy }}</a>
     {% if 'alerts.view' in permissions %}
-    <a href="/avisos" {% if active_nav == 'avisos' %}aria-current="page"{% endif %}>{{ icon("bell") }}{{ copy.NAV.avisos }}</a>
+    <a href="/avisos" {% if active_nav == 'avisos' %}aria-current="page"{% endif %}>{{ icon("avisos") }}{{ copy.NAV.avisos }}</a>
     {% endif %}
-    {% if 'predictions.view' in permissions %}
-    <a href="/zonas" {% if active_nav == 'zonas' %}aria-current="page"{% endif %}>{{ icon("map-pinned") }}{{ copy.NAV.zonas }}</a>
+    {% if 'predictions.view' in permissions or 'status.view' in permissions %}
+    <a href="/zonas" {% if active_nav == 'zonas' %}aria-current="page"{% endif %}>{{ icon("zonas") }}{{ copy.NAV.zonas }}</a>
     {% endif %}
-    <button type="button" id="mobile-more">{{ icon("sliders-horizontal") }}{{ copy.NAV.mas }}</button>
+    <button type="button" id="mobile-more" aria-label="{{ copy.NAV.mas }}">{{ icon("menu") }}{{ copy.NAV.mas }}</button>
   </nav>
+  {% from "components/macros.html" import icon_tile %}
+  <div class="modal fade" id="idle-modal" tabindex="-1" aria-labelledby="idle-modal-title" aria-describedby="idle-modal-text" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header"><h2 class="modal-title" id="idle-modal-title">{{ copy.IDLE_TITLE }}</h2></div>
+        <div class="modal-body"><p class="idle-count mb-0" id="idle-modal-text" aria-live="polite"><span data-idle-count>60</span> s</p></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-primary" data-bs-dismiss="modal" data-modal-safe>{{ copy.IDLE_STAY }}</button>
+          <button type="button" class="btn btn-light border" data-idle-leave>{{ copy.IDLE_LEAVE }}</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="modal fade modal--welcome" id="welcome-modal" tabindex="-1" aria-labelledby="welcome-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-body">
+          {{ icon_tile("hoy", "accent") }}
+          <h2 class="modal-title" id="welcome-modal-title">{{ copy.TOUR.welcome_title }}{% if current_user.full_name %}, {{ current_user.full_name }}{% endif %}</h2>
+          <p>{{ copy.TOUR.welcome_text }}</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-primary" id="tour-start">{{ copy.TOUR.start }}</button>
+          <button type="button" class="btn btn-light border" id="tour-later" data-bs-dismiss="modal" data-modal-safe>{{ copy.TOUR.later }}</button>
+        </div>
+      </div>
+    </div>
+  </div>
   {% if assistant_on() %}
   {% include "assistant/panel.html" %}
   {% endif %}
@@ -132,10 +138,17 @@
 {% else %}
   {% block body %}{% endblock %}
 {% endif %}
+  {% from "components/macros.html" import client_templates %}
+  {{ client_templates() }}
+  <script id="vigia-copy" type="application/json">{{ copy.client_strings() | tojson }}</script>
+  <script id="vigia-tour" type="application/json">{{ {"operador": copy.TOUR.operador, "gerencia": copy.TOUR.gerencia, "analista": copy.TOUR.analista, "next": copy.TOUR.next, "done": copy.TOUR.done, "close": copy.ACTIONS.close} | tojson }}</script>
   <script src="/static/vendor/htmx.min.js"></script>
+  <script src="/static/vendor/bootstrap/5.3.9/js/bootstrap.bundle.min.js"></script>
   <script src="/static/vendor/echarts.min.js"></script>
   <script src="/static/js/app.js"></script>
+  <script src="/static/js/motion.js"></script>
   <script src="/static/js/charts.js"></script>
+  <script src="/static/js/tour.js"></script>
   {% if assistant_on() %}
   <script src="/static/js/assistant.js"></script>
   {% endif %}

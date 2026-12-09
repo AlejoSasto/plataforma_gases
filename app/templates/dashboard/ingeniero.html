@@ -4,7 +4,7 @@
 {% block content %}
 <div class="lab-banner">{{ copy.LAB_BADGE }}</div>
 {{ page_header("Panel técnico", "Cargas recientes y catálogo del laboratorio.") }}
-<p><a class="btn" href="/datos/cargar">Cargar datos</a> <a class="btn btn-ghost" href="/laboratorio">Laboratorio</a></p>
+<p><a class="btn btn-primary" href="/datos/cargar">{{ copy.NAV.cargar }}</a> <a class="btn btn-light border" href="/laboratorio">{{ copy.NAV.laboratorio }}</a></p>
 <div class="layout-2" style="margin-top: var(--space-5)">
   <div class="card">
     <h2>Cargas</h2>

@@ -6,56 +6,93 @@
     });
   }
   const ul = document.getElementById("sessions");
+  const errBox = document.getElementById("sessions-error");
   if (!ul) return;
-  async function loadSessions() {
-    const data = await PG.api("/auth/sesiones");
-    ul.innerHTML = "";
-    (data.items || []).forEach((s) => {
-      if (s.revoked) return;
-      const li = document.createElement("li");
-      li.textContent =
-        (s.user_agent || "Dispositivo") + " · " + (s.ip || "IP no disponible") + " · " + (s.last_used_at || "");
-      const b = document.createElement("button");
-      b.className = "btn btn-ghost";
-      b.type = "button";
-      b.textContent = "Cerrar esta sesión";
-      b.addEventListener("click", async () => {
-        await PG.api(`/auth/sesiones/${s.id}/cerrar`, { method: "POST", body: {} });
-        loadSessions();
-      });
-      li.appendChild(b);
-      ul.appendChild(li);
-    });
+
+  function showSessionsError() {
+    if (!errBox || !PG.t) return;
+    errBox.classList.remove("hidden");
+    errBox.innerHTML =
+      "<strong>" +
+      PG.t("errors.sessions_failed") +
+      "</strong><p>" +
+      PG.t("errors.sessions_failed_text") +
+      '</p><button type="button" class="btn btn-primary btn-sm" data-retry-sessions>' +
+      PG.t("errors.sessions_failed_action") +
+      "</button>";
+    const retry = errBox.querySelector("[data-retry-sessions]");
+    if (retry) retry.addEventListener("click", () => loadSessions());
   }
-  loadSessions().catch(() => {});
+
+  async function loadSessions() {
+    if (errBox) errBox.classList.add("hidden");
+    try {
+      const data = await PG.api("/auth/sesiones");
+      ul.innerHTML = "";
+      const items = (data.items || []).filter((s) => !s.revoked);
+      if (!items.length) {
+        const li = document.createElement("li");
+        li.textContent = PG.t ? PG.t("profile.sessions_empty") || "—" : "—";
+        ul.appendChild(li);
+      }
+      items.forEach((s) => {
+        const li = document.createElement("li");
+        li.textContent =
+          (s.user_agent || "Dispositivo") + " · " + (s.ip || "IP no disponible") + " · " + (s.last_used_at || "");
+        const b = document.createElement("button");
+        b.className = "btn btn-light border btn-sm";
+        b.type = "button";
+        b.textContent = PG.t ? PG.t("profile.sessions_close_one") : "Cerrar";
+        b.addEventListener("click", async () => {
+          await PG.action(b, () => PG.api(`/auth/sesiones/${s.id}/cerrar`, { method: "POST", body: {} }));
+          loadSessions();
+        });
+        li.appendChild(b);
+        ul.appendChild(li);
+      });
+    } catch (e) {
+      showSessionsError();
+    }
+  }
+  loadSessions();
+
   const start = document.getElementById("totp-start");
   let secret = "";
   if (start) {
     start.addEventListener("click", async () => {
-      const data = await PG.api("/auth/totp/iniciar", { method: "POST", body: {} });
-      secret = data.secret;
-      document.getElementById("totp-uri").textContent = "Añade esta cuenta en tu aplicación: " + data.uri;
-      document.getElementById("totp-box").classList.remove("hidden");
+      try {
+        const data = await PG.action(start, () => PG.api("/auth/totp/iniciar", { method: "POST", body: {} }));
+        secret = data.secret;
+        document.getElementById("totp-uri").textContent =
+          (PG.t ? PG.t("profile.totp_add") : "") + data.uri;
+        document.getElementById("totp-box").classList.remove("hidden");
+      } catch (_) { /* toast ya mostrado */ }
     });
     document.getElementById("totp-ok").addEventListener("click", async () => {
+      const btn = document.getElementById("totp-ok");
       try {
-        const data = await PG.api("/auth/totp/activar", {
-          method: "POST",
-          body: { secret, code: document.getElementById("totp-code").value },
-        });
+        const data = await PG.action(btn, () =>
+          PG.api("/auth/totp/activar", {
+            method: "POST",
+            body: { secret, code: document.getElementById("totp-code").value },
+          })
+        );
         document.getElementById("backup-codes").textContent = (data.backup_codes || []).join("\n");
         document.getElementById("backup-box").classList.remove("hidden");
-        document.getElementById("totp-msg").textContent = "Listo. Guarda estos códigos.";
+        document.getElementById("totp-msg").textContent = PG.t ? PG.t("profile.totp_done") : "";
       } catch (err) {
-        document.getElementById("totp-msg").textContent = (err.data && err.data.message) || "Ese código no coincide.";
+        document.getElementById("totp-msg").textContent =
+          (err.data && err.data.message) || (PG.t ? PG.t("profile.totp_bad") : "");
       }
     });
   }
   const closeAll = document.getElementById("close-all");
   if (closeAll) {
     closeAll.addEventListener("click", async () => {
-      await PG.api("/auth/sesiones/cerrar-todas", { method: "POST", body: {} });
-      window.location.href = "/ingresar";
+      try {
+        await PG.action(closeAll, () => PG.api("/auth/sesiones/cerrar-todas", { method: "POST", body: {} }));
+        window.location.href = "/ingresar";
+      } catch (_) { /* toast ya mostrado */ }
     });
   }
 })();

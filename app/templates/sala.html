@@ -12,7 +12,7 @@
   {% for c in cards %}{{ zone_card(c) }}{% endfor %}
 </div>
 <p class="help">Pantalla de sala. Las zonas rotan cada 20 s.</p>
-<button class="btn btn-ghost" type="button" id="sound-toggle" data-sala-evacuar="{{ 'true' if banner_level == 'evacuar' else 'false' }}">Sonido para Evacuar (opcional)</button>
+<button class="btn btn-light border" type="button" id="sound-toggle" data-sala-evacuar="{{ 'true' if banner_level == 'evacuar' else 'false' }}">Sonido para Evacuar (opcional)</button>
 {% endblock %}
 {% block scripts %}
 <script src="/static/js/pages/sala.js"></script>

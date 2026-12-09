@@ -17,31 +17,43 @@
         .filter(Boolean),
     };
     const id = document.getElementById("stake-id").value;
-    if (id) await PG.api(`/api/stakeholders/${id}`, { method: "PATCH", body });
-    else await PG.api("/api/stakeholders", { method: "POST", body });
-    location.reload();
+    const btn = form.querySelector("[type=submit]");
+    try {
+      await PG.action(btn, () =>
+        id
+          ? PG.api(`/api/stakeholders/${id}`, { method: "PATCH", body })
+          : PG.api("/api/stakeholders", { method: "POST", body })
+      );
+      location.reload();
+    } catch (_) {}
   });
   async function loadSubs(id, name) {
     selectedId = id;
     document.getElementById("subs-box").classList.remove("hidden");
     document.getElementById("subs-name").textContent = name;
-    const rows = await PG.api(`/api/stakeholders/${id}/subscriptions`);
-    const ul = document.getElementById("subs-list");
-    ul.innerHTML = rows.length
-      ? rows
-          .map(
-            (s) =>
-              `<li>zona ${s.site_id || "todas"} · desde ${s.min_level}
-        <button class="btn btn-ghost" data-del="${s.id}" type="button">Quitar</button></li>`
-          )
-          .join("")
-      : "<li>Sin avisos configurados</li>";
-    ul.querySelectorAll("[data-del]").forEach((b) =>
-      b.addEventListener("click", async () => {
-        await PG.api(`/api/subscriptions/${b.dataset.del}`, { method: "DELETE" });
-        loadSubs(id, name);
-      })
-    );
+    try {
+      const rows = await PG.api(`/api/stakeholders/${id}/subscriptions`);
+      const ul = document.getElementById("subs-list");
+      ul.innerHTML = rows.length
+        ? rows
+            .map(
+              (s) =>
+                `<li>zona ${s.site_id || "todas"} · desde ${s.min_level}
+          <button class="btn btn-light border btn-sm" data-del="${s.id}" type="button">Quitar</button></li>`
+            )
+            .join("")
+        : "<li>Sin avisos configurados</li>";
+      ul.querySelectorAll("[data-del]").forEach((b) =>
+        b.addEventListener("click", async () => {
+          try {
+            await PG.action(b, () => PG.api(`/api/subscriptions/${b.dataset.del}`, { method: "DELETE" }));
+            loadSubs(id, name);
+          } catch (_) {}
+        })
+      );
+    } catch (err) {
+      PG.handleError(err);
+    }
   }
   document.querySelectorAll("tr[data-sid]").forEach((tr) => {
     tr.addEventListener("click", () => {
@@ -58,11 +70,15 @@
     addSub.addEventListener("click", async () => {
       if (!selectedId) return;
       const site = document.getElementById("sub-site").value;
-      await PG.api(`/api/stakeholders/${selectedId}/subscriptions`, {
-        method: "POST",
-        body: { site_id: site ? Number(site) : null, min_level: document.getElementById("sub-level").value },
-      });
-      loadSubs(selectedId, document.getElementById("subs-name").textContent);
+      try {
+        await PG.action(addSub, () =>
+          PG.api(`/api/stakeholders/${selectedId}/subscriptions`, {
+            method: "POST",
+            body: { site_id: site ? Number(site) : null, min_level: document.getElementById("sub-level").value },
+          })
+        );
+        loadSubs(selectedId, document.getElementById("subs-name").textContent);
+      } catch (_) {}
     });
   }
 })();

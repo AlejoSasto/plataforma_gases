@@ -1,0 +1,10 @@
+{% from "components/macros.html" import kpi, empty_state, error_box %}
+{% if preview.empty %}
+  {{ empty_state("informes", copy.ERRORS.report_empty_title, preview.message or copy.ERRORS.report_empty_text) }}
+{% else %}
+  <div class="row g-3">
+    {% for label, value in preview.kpis %}
+    <div class="col-12 col-md-4">{{ kpi(value, label) }}</div>
+    {% endfor %}
+  </div>
+{% endif %}

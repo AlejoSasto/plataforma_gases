@@ -9,9 +9,9 @@
     <p class="page-subtitle">Métricas, umbrales thesis y estado de promoción.</p>
   </div>
   <div class="row-flex">
-    <a class="btn btn-ghost" href="/laboratorio/resultados">Resultados</a>
-    <a class="btn btn-ghost" href="/laboratorio/comparar">Comparar</a>
-    <a class="btn" href="/laboratorio/entrenar">Entrenar</a>
+    <a class="btn btn-light border" href="/laboratorio/resultados">Resultados</a>
+    <a class="btn btn-light border" href="/laboratorio/comparar">Comparar</a>
+    <a class="btn btn-primary" href="/laboratorio/entrenar">Entrenar</a>
   </div>
 </header>
 <div class="card table-wrap">
@@ -31,7 +31,7 @@
         <td class="help">{{ m.metrics }}</td>
         <td>
           {% if can_promote and m.status != 'production' %}
-          <button class="btn btn-ghost" type="button" data-promote="{{ m.id }}">Promover</button>
+          <button class="btn btn-light border btn-sm" type="button" data-promote="{{ m.id }}">Promover</button>
           {% endif %}
         </td>
       </tr>

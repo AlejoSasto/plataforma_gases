@@ -1,34 +1,120 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import status_badge, status_banner, gas_tile, alert_card, metric_big, empty_state, chart, toast, page_header %}
+{% from "components/macros.html" import icon, button, status_badge, status_dot, status_banner, status_legend, alert_list, kpi, empty_state, error_box, icon_tile, data_table, chart, modal, password_field, date_shortcuts, level_filter, choice_group, upload_zone, breadcrumbs, pager, page_header %}
 {% block page_title %}Componentes{% endblock %}
+
+{% macro both() -%}
+<div class="row g-4 mb-5">
+  <div class="col-12 col-xl-6"><div class="p-4 rounded-4 border catalog-side">{{ caller() }}</div></div>
+  <div class="col-12 col-xl-6"><div class="p-4 rounded-4 border catalog-side" data-theme="noche" data-bs-theme="dark">{{ caller() }}</div></div>
+</div>
+{%- endmacro %}
+
 {% block content %}
-{{ page_header("Catálogo de componentes", "Solo visible en entorno local. Las cifras salen de datos reales o quedan vacías.") }}
-<h2>Estados</h2>
-<div class="row-flex">
-  {{ status_badge("normal") }}
-  {{ status_badge("vigilar") }}
-  {{ status_badge("actuar") }}
-  {{ status_badge("evacuar") }}
-  {{ status_badge("sin_datos") }}
+{{ page_header("Catálogo de componentes", purpose="Solo en entorno local. Izquierda: tema claro. Derecha: noche. Las cifras salen de datos reales o quedan vacías.") }}
+
+<h2 class="h4">Botones</h2>
+{% call both() %}
+<div class="d-flex flex-wrap gap-2 align-items-center">
+  {{ button(copy.WHAT_TO_DO, "primary", icon_name="abrir") }}
+  {{ button(copy.ACK, "secondary") }}
+  {{ button(copy.ACTIONS.cancel, "neutral") }}
+  {{ button(copy.SEE_ALL, "link") }}
+  {{ button(copy.RESOLVE, "critical") }}
+  {{ button(copy.ACK, "primary", size="lg") }}
+  {{ button(copy.ACTIONS.retry, "neutral", size="sm") }}
+  <button type="button" class="btn btn-icon" aria-label="{{ copy.NAV.ayuda }}">{{ icon("ayuda") }}</button>
+  <button type="button" class="btn btn-primary is-loading" aria-busy="true" disabled>{{ icon("cargando", 18) }}<span>{{ copy.BUSY.saving }}</span></button>
 </div>
-<div style="margin-top: var(--space-4)">
-  {{ status_banner("Todo normal", "normal") }}
+{% endcall %}
+
+<h2 class="h4">Estados de gas</h2>
+{% call both() %}
+<div class="d-flex flex-wrap gap-2 mb-3">
+  {% for k in ("normal", "vigilar", "actuar", "evacuar", "sin_datos") %}{{ status_badge(k) }}{% endfor %}
 </div>
-<div style="margin-top: var(--space-3)">
-  {{ status_banner("2 zonas requieren atención", "actuar") }}
+<div class="d-flex flex-wrap gap-2 mb-3">
+  {% for k in ("normal", "vigilar", "actuar", "evacuar", "sin_datos") %}{{ status_badge(k, "lg", explain=true) }}{% endfor %}
 </div>
-<h2>Aviso</h2>
+<div class="d-flex flex-wrap gap-4 mb-3 align-items-center">
+  {% for k in ("normal", "vigilar", "actuar", "evacuar", "sin_datos") %}{{ status_dot(k) }}{% endfor %}
+</div>
+{{ status_banner(copy.banner_summary(0), "normal", copy.banner_sentence(level="normal"), "10:35") }}
+{{ status_banner(copy.banner_summary(2), "actuar", copy.banner_sentence(level="actuar", zone="Frente 3", gas="metano", minutes=8, n_attention=2), "10:35") }}
+{{ status_banner(copy.banner_summary(1), "evacuar", copy.banner_sentence(level="evacuar", zone="Frente 3", n_attention=1), "10:35") }}
+{{ status_legend() }}
+{% endcall %}
+
+<h2 class="h4">Tarjetas y cifras</h2>
+{% call both() %}
+<div class="row g-3">
+  <div class="col-md-4"><div class="card card-vigia border-0 shadow-sm"><div class="card-body">{{ kpi("12", copy.OPEN_ALERTS, copy.kpi_delta(-2, "ayer"), icon_name="avisos", key="demo-kpi", delta_dir="down") }}</div></div></div>
+  <div class="col-md-4"><div class="card card-vigia card-interactive tilt border-0 shadow-sm"><div class="card-body"><a class="stretched-link" href="/zonas">{{ copy.NAV.zonas }}</a><p class="mb-0 mt-2">{{ status_badge("vigilar") }}</p></div></div></div>
+  <div class="col-md-4"><div class="card card-vigia card-st st-evacuar border-0 shadow-sm"><div class="card-body">{{ status_badge("evacuar") }}<p class="mb-0 mt-2">{{ copy.LEGEND.evacuar }}</p></div></div></div>
+</div>
+{% endcall %}
+
+<h2 class="h4">Avisos</h2>
+{% call both() %}
 {% if sample_alert %}
-{{ alert_card(sample_alert) }}
+<div class="card card-vigia border-0 shadow-sm">{{ alert_list([sample_alert], true) }}</div>
 {% else %}
-{{ empty_state("bell", copy.EMPTY_ALERTS_TITLE, "Cuando haya avisos reales, el componente se muestra aquí.") }}
+{{ empty_state("st_normal", copy.EMPTY.hoy_avisos_title, copy.EMPTY.hoy_avisos_text, tone="normal") }}
 {% endif %}
-<h2>Vacío</h2>
-{{ empty_state("circle-dashed", copy.EMPTY_SENSORS_TITLE, copy.EMPTY_SENSORS_TEXT) }}
-<h2>Gráfico</h2>
+{% endcall %}
+
+<h2 class="h4">Tabla</h2>
+{% call both() %}
+{{ data_table(["Zona", "Gas", "Ahora", "Estado"], [], copy.EMPTY.tabla, reading_cols=(2,)) }}
+{% endcall %}
+
+<h2 class="h4">Formularios</h2>
+{% call both() %}
+<div class="row g-3">
+  <div class="col-md-6">
+    <label class="form-label" for="demo-mail">{{ copy.EMAIL_LABEL }}</label>
+    <input class="form-control is-invalid" id="demo-mail" aria-invalid="true" aria-describedby="demo-mail-error">
+    <div class="invalid-feedback" id="demo-mail-error">{{ copy.ERRORS.form_required.format(campo="correo") }}</div>
+  </div>
+  <div class="col-md-6">{{ password_field("demo-pass", "demo-pass", copy.PASSWORD_LABEL) }}</div>
+  <div class="col-12 d-flex flex-wrap gap-3 align-items-center">{{ date_shortcuts("demo-from", "demo-to") }} {{ level_filter("demo-level") }}</div>
+  <div class="col-12">{{ choice_group("demo-kind", [{"value": "avisos", "title": copy.PDF_AVISOS_TITLE, "icon": "avisos"}, {"value": "gerencia", "title": copy.PDF_GERENCIA_TITLE, "icon": "resumen"}]) }}</div>
+  <div class="col-12">{{ upload_zone("demo-file") }}</div>
+</div>
+{% endcall %}
+
+<h2 class="h4">Vacíos y errores</h2>
+{% call both() %}
+<div class="d-flex flex-wrap gap-3 mb-3">
+  {{ icon_tile("informes", "accent") }} {{ icon_tile("sin_conexion", "neutral") }} {{ icon_tile("st_normal", "normal") }}
+</div>
+{{ empty_state("informes", copy.EMPTY.informes_title, copy.EMPTY.informes_text) }}
+{{ error_box(copy.ERRORS.network_title, copy.ERRORS.network_text, copy.ERRORS.network_action, retry=true) }}
+<div class="skeleton skeleton--block mt-3" aria-hidden="true"></div>
+{% endcall %}
+
+<h2 class="h4">Navegación</h2>
+{% call both() %}
+{{ breadcrumbs([(copy.NAV.avisos, "/avisos"), (copy.NAV.zonas, "")]) }}
+<ul class="nav nav-pills my-3">
+  <li class="nav-item"><a class="nav-link active" aria-current="page" href="#">{{ copy.NAV.avisos }} <span class="badge rounded-pill text-bg-light">3</span></a></li>
+  <li class="nav-item"><a class="nav-link" href="#">{{ copy.NAV.historial }}</a></li>
+</ul>
+{{ pager(2, 5, "?pagina=") }}
+{% endcall %}
+
+<h2 class="h4">Diálogos y mensajes</h2>
+{% call both() %}
+<div class="d-flex flex-wrap gap-2">
+  {{ button(copy.CONFIRM.resolve_title, "secondary", attrs={"data-bs-toggle": "modal", "data-bs-target": "#demo-modal"}) }}
+</div>
+<div class="toast show mt-3" role="status"><div class="toast-body">{{ icon("check2-circle", 18) }}<span>{{ copy.DONE.ack_ok }}</span></div></div>
+{% endcall %}
+{{ modal("demo-modal", copy.CONFIRM.resolve_title, copy.CONFIRM.resolve_text, copy.RESOLVE) }}
+
+<h2 class="h4">Gráfico</h2>
 {% if sample_chart %}
 {{ chart("now", data_json=sample_chart) }}
 {% else %}
-{{ empty_state("circle-dashed", "Sin serie", "No hay lecturas reales para dibujar el gráfico de muestra.") }}
+{{ empty_state("sin_conexion", copy.CHART_EMPTY, copy.NO_MODEL, tone="neutral") }}
 {% endif %}
 {% endblock %}

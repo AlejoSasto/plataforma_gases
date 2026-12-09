@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -58,7 +60,10 @@ def test_spanish_screens_ok(client: TestClient, admin_user: tuple[User, str]) ->
     ):
         res = client.get(path)
         assert res.status_code == 200, f"{path} -> {res.status_code}"
-        assert "bootstrap" not in res.text.lower()
+        for ref in re.findall(r'(?:href|src)="([^"]*bootstrap[^"]*)"', res.text, flags=re.I):
+            assert ref.startswith(
+                ("/static/vendor/bootstrap/", "/static/vendor/bootstrap-icons/", "/static/css/vigia-bootstrap")
+            ), f"{path}: {ref}"
         assert "tokens.css" in res.text
         assert "fonts.googleapis" not in res.text
         assert "cdnjs" not in res.text
@@ -96,5 +101,5 @@ def test_pages_have_lang_and_focus_tokens(client: TestClient, admin_user: tuple[
     assert ":focus-visible" in css.text
     tokens = client.get("/static/css/tokens.css")
     assert tokens.status_code == 200
-    assert "Archivo" in tokens.text
+    assert "IBM Plex Sans" in tokens.text
     assert "IBM Plex Mono" in tokens.text

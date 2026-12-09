@@ -1,0 +1,5 @@
+<svg class="illo" viewBox="0 0 240 156" role="img" aria-hidden="true">
+  <path d="M16 120 V48 H224 V120" fill="var(--surface-sunk)" stroke="currentColor" stroke-width="2"/>
+  <path d="M16 48 Q120 8 224 48" fill="none" stroke="currentColor" stroke-width="2"/>
+  <path d="M90 120 V70 H150 V120 M96 70 H144 M102 82 H138 M102 94 H138 M102 106 H138" fill="none" stroke="currentColor" stroke-width="2"/>
+</svg>

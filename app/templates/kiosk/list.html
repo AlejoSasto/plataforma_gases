@@ -14,7 +14,7 @@
         <td>{% if d.stale %}La pantalla de la sala no se actualiza desde hace 5 min{% elif d.revoked %}Revocada{% else %}Activa{% endif %}</td>
         <td>
           {% if not d.revoked %}
-          <button class="btn btn-ghost" type="button" data-rev="{{ d.id }}">Revocar</button>
+          <button class="btn btn-light border btn-sm" type="button" data-rev="{{ d.id }}">Revocar</button>
           {% endif %}
         </td>
       </tr>
@@ -31,7 +31,7 @@
     <select id="k-sites" multiple size="6">
       {% for s in sites %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
     </select>
-    <button class="btn" type="submit">Crear enlace</button>
+    <button class="btn btn-primary" type="submit">Crear enlace</button>
     <p class="help" id="k-msg"></p>
   </form>
 </div>

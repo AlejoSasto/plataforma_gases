@@ -1,7 +1,31 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header, empty_state %}
-{% block page_title %}Revisar un turno{% endblock %}
+{% from "components/macros.html" import page_header, empty_state, alert_list, button %}
+{% block page_title %}{{ copy.TURNO.title }}{% endblock %}
 {% block content %}
-{{ page_header("Revisión de datos reales del " ~ day_label, "Lecturas, lo que se esperaba y lo que pasó en ese turno.") }}
-{{ empty_state("history", "Elige una fecha con lecturas", "Cuando la reproducción histórica termine, aquí se ve el turno paso a paso.") }}
+{{ page_header(copy.TURNO.title, purpose=copy.TURNO.purpose) }}
+<form class="row g-3 align-items-end mb-4" method="get" action="/turno">
+  <div class="col-md-4">
+    <label class="form-label" for="day">{{ copy.TURNO.date }}</label>
+    <input class="form-control" type="date" id="day" name="day" value="{{ day_value }}">
+  </div>
+  <div class="col-md-4">
+    <label class="form-label" for="shift">{{ copy.TURNO.shift }}</label>
+    <select class="form-select" id="shift" name="shift">
+      <option value="manana"{% if shift_value == 'manana' %} selected{% endif %}>{{ copy.TURNO.shift_morning }}</option>
+      <option value="tarde"{% if shift_value == 'tarde' %} selected{% endif %}>{{ copy.TURNO.shift_afternoon }}</option>
+      <option value="noche"{% if shift_value == 'noche' %} selected{% endif %}>{{ copy.TURNO.shift_night }}</option>
+    </select>
+  </div>
+  <div class="col-md-4"><button class="btn btn-primary" type="submit">{{ copy.TURNO.apply }}</button></div>
+</form>
+{% if not has_readings %}
+  {{ empty_state("history", copy.TURNO.empty_pick, copy.TURNO.no_data.format(fecha=review.latest_label)) }}
+{% elif review.has_alerts %}
+  <section class="card card-vigia border-0 shadow-sm">
+    <div class="card-header bg-transparent border-0"><h2 class="h5 mb-0">{{ copy.TURNO.alerts_title }}</h2></div>
+    {{ alert_list(review.alerts, can_resolve) }}
+  </section>
+{% else %}
+  {{ empty_state("st_normal", copy.TURNO.no_alerts, copy.TURNO.empty_pick_text, tone="normal") }}
+{% endif %}
 {% endblock %}

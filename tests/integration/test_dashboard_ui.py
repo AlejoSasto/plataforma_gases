@@ -13,11 +13,12 @@ def test_login_page_has_theme(client: TestClient) -> None:
     assert "tokens.css" in res.text
     tokens = client.get("/static/css/tokens.css")
     assert tokens.status_code == 200
-    assert "Archivo" in tokens.text
+    assert "IBM Plex Sans" in tokens.text
     assert "IBM Plex Mono" in tokens.text
     assert "Vigía" in res.text
     assert "theme.css" not in res.text
-    assert "bootstrap" not in res.text.lower()
+    assert "/static/vendor/bootstrap/" in res.text
+    assert "cdn.jsdelivr" not in res.text.lower()
 
 
 def test_home_requires_auth(client: TestClient) -> None:
@@ -32,7 +33,10 @@ def test_operador_sees_semaforo_not_users(
     assert client.post("/auth/login", json={"email": user.email, "password": password}).status_code == 200
     home = client.get("/")
     assert home.status_code == 200
-    assert "Hoy" in home.text or "sensor" in home.text.lower() or "zona" in home.text.lower()
+    assert "Zonas y sensores" in home.text
+    assert "El turno" in home.text
+    assert "Ayuda" in home.text
+    assert "Equipos" not in home.text
     assert 'href="/equipo"' not in home.text
     assert 'href="/laboratorio"' not in home.text
     assert 'href="/avisos"' in home.text

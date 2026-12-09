@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Optional
 
 from sqlalchemy import func
@@ -520,3 +520,208 @@ def notifications_for_alert(db: Session, alert_id: int) -> list[dict[str, Any]]:
         }
         for n in rows
     ]
+
+
+def first_steps_status(db: Session) -> list[dict[str, Any]]:
+    """Lista de primeros pasos de administración, marcada con datos reales (Plan 27.6)."""
+    from app.modules.audit.models import AuditLog
+    from app.modules.stakeholders.models import Stakeholder
+    from app.modules.users.models import KioskDevice, User
+
+    has_readings = db.query(GasReading.id).first() is not None
+    limits_changed = db.query(AuditLog.id).filter(AuditLog.action == "threshold.changed").first() is not None
+    more_people = db.query(func.count(User.id)).scalar() > 1
+    has_contacts = db.query(Stakeholder.id).first() is not None
+    has_screens = db.query(KioskDevice.id).first() is not None
+    return [
+        {"key": "cargar", "href": "/datos/cargar", "done": has_readings},
+        {"key": "limites", "href": "/ajustes/limites", "done": limits_changed},
+        {"key": "equipo", "href": "/equipo", "done": more_people},
+        {"key": "contactos", "href": "/contactos", "done": has_contacts},
+        {"key": "pantallas", "href": "/pantallas", "done": has_screens},
+    ]
+
+
+_STATUS_ORDER = ("sin_datos", "normal", "vigilar", "actuar", "evacuar")
+DEFAULT_MINE_LEVEL = "manto1"
+
+
+def mine3d_snapshot(db: Session, user=None) -> dict[str, Any]:
+    """Zonas con su peor estado para el corte 3D (Plan 27.5).
+
+    El catálogo aún no guarda nivel ni posición por zona: todas van en el nivel
+    por defecto, repartidas en orden alfabético.
+    """
+    from app.shared import copy
+
+    by_site: dict[int, dict[str, Any]] = {}
+    for card in semaforo(db, user=user):
+        key = copy.status_key(card.get("risk_level")) if card.get("last_value") is not None else "sin_datos"
+        site_id = card["site_id"]
+        current = by_site.get(site_id)
+        rank = _STATUS_ORDER.index(key) if key in _STATUS_ORDER else 0
+        if current is None or rank > current["rank"]:
+            by_site[site_id] = {
+                "id": site_id,
+                "name": card["site_name"],
+                "rank": rank,
+                "status": key,
+                "reading": copy.zone_reading(card.get("gas_type"), card.get("last_value"), card.get("unit")),
+            }
+    ordered = sorted(by_site.values(), key=lambda z: (z["name"] or "").lower())
+    count = len(ordered)
+    zones = []
+    for i, zone in enumerate(ordered):
+        zones.append(
+            {
+                "id": zone["id"],
+                "name": zone["name"],
+                "level": DEFAULT_MINE_LEVEL,
+                "x": round(i / (count - 1), 3) if count > 1 else 0.5,
+                "status": zone["status"],
+                "reading": zone["reading"],
+                "href": f"/zonas/{zone['id']}",
+            }
+        )
+    galleries = [{"from": zones[i]["id"], "to": zones[i + 1]["id"]} for i in range(count - 1)]
+    worst = max((z["status"] for z in zones), key=_STATUS_ORDER.index, default="sin_datos")
+    return {
+        "levels": [
+            {"key": key, "name": name, "depth": depth}
+            for depth, (key, name) in enumerate(copy.MINE_LEVELS.items())
+        ],
+        "zones": zones,
+        "galleries": galleries,
+        "worst": worst,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def hoy_turno_snapshot(db: Session, *, user_id: int) -> dict[str, Any]:  # noqa: ARG001
+    """Resumen del turno de hoy: avisos abiertos, atendidos y espera del más antiguo."""
+    from sqlalchemy import or_
+
+    from app.shared import copy
+
+    now = datetime.now(timezone.utc)
+    start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    open_count = (
+        db.query(Alert)
+        .filter(Alert.status.in_(["abierta", "reconocida"]))
+        .count()
+    )
+    seen_count = (
+        db.query(Alert)
+        .filter(
+            or_(Alert.acknowledged_at >= start, Alert.resolved_at >= start),
+        )
+        .count()
+    )
+    oldest = (
+        db.query(Alert)
+        .filter(Alert.status == "abierta")
+        .order_by(Alert.created_at.asc())
+        .first()
+    )
+    wait_min = 0
+    if oldest and oldest.created_at:
+        created = oldest.created_at
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        wait_min = max(0, int((now - created).total_seconds() // 60))
+    return {
+        "open_count": open_count,
+        "seen_count": seen_count,
+        "wait_minutes": wait_min,
+        "summary": copy.hoy_turno_summary(open_count, seen_count),
+        "wait_phrase": copy.hoy_ack_wait(wait_min),
+    }
+
+
+def zone_hoy_panel(
+    db: Session,
+    site_id: int,
+    *,
+    user=None,
+    horizon: int = 12,
+) -> dict[str, Any]:
+    """Detalle de zona en Hoy: gases y gráfico del sensor más crítico."""
+    from app.shared import copy, present
+
+    site = get_site(db, site_id)
+    raw = semaforo(db, site_id=site_id, user=user)
+    cards = [present.present_card(c) for c in raw]
+    order = {"evacuar": 4, "actuar": 3, "vigilar": 2, "normal": 1, "sin_datos": 0}
+    focus = max(cards, key=lambda c: order.get(c["status_key"], 0)) if cards else None
+    chart_payload = None
+    if focus and focus.get("sensor_id"):
+        try:
+            chart_payload = present.chart_now_and_next(db, int(focus["sensor_id"]))
+        except Exception:  # noqa: BLE001
+            chart_payload = None
+    gas_rows = [
+        [c["gas_type"], c["now_txt"], c["next_txt"], c["status_word"]]
+        for c in sorted(cards, key=lambda x: (-order.get(x["status_key"], 0), x.get("gas_type") or ""))
+    ]
+    return {
+        "site_name": display_site_name(site.name),
+        "site_id": site_id,
+        "horizon": horizon,
+        "title": copy.zone_ahead_title(display_site_name(site.name), horizon),
+        "gas_rows": gas_rows,
+        "gas_columns": list(copy.HOY_GAS_COLS),
+        "chart_payload": chart_payload,
+        "focus": focus,
+    }
+
+
+def shift_review(
+    db: Session,
+    *,
+    day: date,
+    shift: str,
+    user=None,
+) -> dict[str, Any]:
+    """Avisos en un turno (mañana, tarde, noche) para revisión mínima."""
+    from zoneinfo import ZoneInfo
+
+    from app.shared import present
+    from app.shared.access import scoped_site_ids
+
+    bogota = ZoneInfo("America/Bogota")
+    bounds = {
+        "manana": (time(6, 0), time(14, 0)),
+        "tarde": (time(14, 0), time(22, 0)),
+        "noche": (time(22, 0), time(6, 0)),
+    }
+    start_t, end_t = bounds.get(shift, bounds["manana"])
+    start_local = datetime.combine(day, start_t, tzinfo=bogota)
+    if shift == "noche":
+        end_local = datetime.combine(day + timedelta(days=1), end_t, tzinfo=bogota)
+    else:
+        end_local = datetime.combine(day, end_t, tzinfo=bogota)
+    start_utc = start_local.astimezone(timezone.utc)
+    end_utc = end_local.astimezone(timezone.utc)
+
+    scope = scoped_site_ids(db, user) if user is not None else None
+    q = db.query(Alert).filter(Alert.created_at >= start_utc, Alert.created_at < end_utc)
+    if scope is not None:
+        if not scope:
+            alerts: list[Alert] = []
+        else:
+            sensor_ids = [row[0] for row in db.query(Sensor.id).filter(Sensor.site_id.in_(scope)).all()]
+            alerts = q.filter(Alert.sensor_id.in_(sensor_ids or [-1])).order_by(Alert.created_at.desc()).all()
+    else:
+        alerts = q.order_by(Alert.created_at.desc()).all()
+
+    latest = db.query(func.max(GasReading.tiempo_inicio)).scalar()
+    latest_label = format_datetime_short(latest).split(" ")[0] if latest else "—"
+
+    rows = [present.present_alert(alerts_service.alert_to_dict(db, a)) for a in alerts]
+    return {
+        "alerts": rows,
+        "has_alerts": bool(rows),
+        "latest_label": latest_label,
+        "day": day.isoformat(),
+        "shift": shift,
+    }

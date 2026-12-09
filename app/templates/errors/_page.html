@@ -1,0 +1,12 @@
+{% from "components/macros.html" import icon_tile, button %}
+{% macro error_page(icon_name, title, text, action_label, action_href, secondary_label='', secondary_href='') -%}
+<section class="error-page" role="alert">
+  {{ icon_tile(icon_name, "neutral") }}
+  <h1>{{ title }}</h1>
+  <p>{{ text }}</p>
+  <div class="error-page__actions">
+    {{ button(action_label, "primary", href=action_href) }}
+    {% if secondary_href %}{{ button(secondary_label, "link", href=secondary_href) }}{% endif %}
+  </div>
+</section>
+{%- endmacro %}

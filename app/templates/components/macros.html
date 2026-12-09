@@ -1,102 +1,231 @@
-{% macro icon(name, size=20) -%}
-{% set aliases = {
-  'sun': 'house', 'map': 'map-pinned', 'bar-chart-3': 'gauge',
-  'clipboard-check': 'check', 'contact': 'users', 'user': 'users',
-  'menu': 'sliders-horizontal', 'sin_datos': 'circle-dashed'
-} %}
-{% set ico = aliases.get(name, name) %}
-<svg class="ico" width="{{ size }}" height="{{ size }}" aria-hidden="true"><use href="/static/icons/sprite.svg#i-{{ ico }}"></use></svg>
+{% macro icon(name, size=20, label=none) -%}
+{% set ico = ICONS.get(name, name) %}
+<svg class="bi" width="{{ size }}" height="{{ size }}" fill="currentColor"
+     {% if label %}role="img" aria-label="{{ label }}"{% else %}aria-hidden="true"{% endif %}>
+  <use href="/static/vendor/bootstrap-icons/1.13.2/bootstrap-icons.svg#{{ ico }}"></use>
+</svg>
 {%- endmacro %}
 
-{% macro status_badge(level, size="md") -%}
-{% set key = level|status_key %}
-{% set css_level = 'sindatos' if key == 'sin_datos' else key %}
-<span class="status status--{{ css_level }}{% if size == 'lg' %} status--lg{% endif %}">{{ icon(key|status_icon, 15) }} {{ key|status_word }}</span>
+{# ---------- Botones (Plan 27.4) ---------- #}
+{% macro button(label, kind="primary", icon_name=none, href=none, type="button", size=none, attrs={}) -%}
+{% set cls = {"primary": "btn-primary", "secondary": "btn-outline-primary", "neutral": "btn-light border", "link": "btn-link", "critical": "btn-st-evacuar"}[kind] %}
+{% if href %}<a class="btn {{ cls }}{% if size %} btn-{{ size }}{% endif %}" href="{{ href }}"{{ attrs|xmlattr }}>
+{%- else %}<button type="{{ type }}" class="btn {{ cls }}{% if size %} btn-{{ size }}{% endif %}"{{ attrs|xmlattr }}>{% endif %}
+  {%- if icon_name %}{{ icon(icon_name, 18) }}{% endif %}<span>{{ label }}</span>
+{%- if href %}</a>{% else %}</button>{% endif %}
 {%- endmacro %}
 
-{% macro status_banner(summary, level='normal') -%}
-{% set key = level|status_key %}
-{% set css_level = 'sindatos' if key == 'sin_datos' else key %}
-<section class="state-line state-line--{{ css_level }}" role="status" aria-live="polite">
-  <div class="state-line__icon">{{ icon(key|status_icon, 28) }}</div>
+{# ---------- Estados de gas ---------- #}
+{% macro status_badge(level, size="md", explain=false) -%}
+{% set k = level|status_key %}
+{% set cls = "st-badge st-badge--" ~ k ~ " st-" ~ k ~ (" st-badge--lg" if size == "lg" else "") %}
+{% if explain -%}
+<button type="button" class="{{ cls }}" data-bs-toggle="popover" data-bs-trigger="focus" data-bs-placement="top" data-bs-content="{{ copy.LEGEND[k] }}">{{ icon(k|status_icon, 20 if size == "lg" else 16) }}<span>{{ k|status_word }}</span></button>
+{%- else -%}
+<span class="{{ cls }}">{{ icon(k|status_icon, 20 if size == "lg" else 16) }}<span>{{ k|status_word }}</span></span>
+{%- endif %}
+{%- endmacro %}
+
+{% macro status_dot(level) -%}
+{% set k = level|status_key %}
+<span class="st-dot st-dot--{{ k }} st-{{ k }}" role="img" aria-label="{{ k|status_word }}">{{ icon(k|status_icon, 10) }}</span>
+{%- endmacro %}
+
+{% macro status_banner(summary, level='normal', sentence='', updated='', updated_label='') -%}
+{% set k = level|status_key %}
+<section class="state-line st-{{ k }}" {% if k == "evacuar" %}role="alert"{% else %}role="status" aria-live="polite"{% endif %}>
+  <div class="state-line__icon">{{ icon(k|status_icon, 28) }}</div>
   <div>
     <h1>{{ summary }}</h1>
+    {% if sentence %}<p class="state-line__text">{{ sentence }}</p>{% endif %}
   </div>
+  {% if updated %}
+  <div class="state-line__meta">{% if updated_label %}{{ updated_label }}{% endif %}<strong>{{ updated }}</strong></div>
+  {% endif %}
 </section>
 {%- endmacro %}
 
-{% macro page_header(title, subtitle='', actions='') -%}
+{% macro status_legend(inline=false) -%}
+<ul class="legend{% if inline %} legend--inline{% endif %}">
+  {% for key in ("normal", "vigilar", "actuar", "evacuar", "sin_datos") %}
+  <li>{{ status_badge(key) }} <span>{{ copy.LEGEND[key] }}</span></li>
+  {% endfor %}
+</ul>
+{%- endmacro %}
+
+{# ---------- Encabezado y navegación ---------- #}
+{% macro page_header(title, subtitle='', actions='', purpose='', help_slug='') -%}
 <header class="page-head">
   <div class="page-head__text">
     <h1>{{ title }}</h1>
-    {% if subtitle %}<p>{{ subtitle }}</p>{% endif %}
+    {% set line = purpose or subtitle %}
+    {% if line %}<p class="page-head__purpose">{{ line }}</p>{% endif %}
+    {% if help_slug %}
+    <a class="page-head__help" href="/ayuda/{{ help_slug }}">{{ icon("ayuda", 16) }}<span>{{ copy.HOW_TO }}</span></a>
+    {% endif %}
   </div>
   {% if actions %}<div class="page-head__actions">{{ actions }}</div>{% endif %}
 </header>
 {%- endmacro %}
 
-{% macro gas_tile(gas, now, next, unit='%') -%}
-<div class="card">
-  <div class="muted">{{ gas }}</div>
-  <div class="metric-big">
-    <span class="label">Ahora</span>
-    <span class="reading num-lg">{{ now }}</span>
-  </div>
-  <p class="muted">{{ next }}</p>
+{% macro breadcrumbs(items) -%}
+<ol class="breadcrumb mb-0">
+  {% for label, href in items %}
+  {% if loop.last %}
+  <li class="breadcrumb-item active" aria-current="page">{{ label }}</li>
+  {% else %}
+  <li class="breadcrumb-item"><a href="{{ href }}">{{ label }}</a></li>
+  {% endif %}
+  {% endfor %}
+</ol>
+{%- endmacro %}
+
+{% macro pager(page, pages, url_prefix) -%}
+{% if pages > 1 %}
+<nav aria-label="{{ copy.PAGE_OF.format(n=page, total=pages) }}">
+  <ul class="pagination align-items-center gap-2">
+    <li class="page-item{% if page <= 1 %} disabled{% endif %}"><a class="page-link" href="{{ url_prefix }}{{ page - 1 }}" {% if page <= 1 %}aria-disabled="true" tabindex="-1"{% endif %}>{{ copy.ACTIONS.previous }}</a></li>
+    <li class="page-item disabled"><span class="page-link border-0 bg-transparent">{{ copy.PAGE_OF.format(n=page, total=pages) }}</span></li>
+    <li class="page-item{% if page >= pages %} disabled{% endif %}"><a class="page-link" href="{{ url_prefix }}{{ page + 1 }}" {% if page >= pages %}aria-disabled="true" tabindex="-1"{% endif %}>{{ copy.ACTIONS.next }}</a></li>
+  </ul>
+</nav>
+{% endif %}
+{%- endmacro %}
+
+{# ---------- Mosaicos, vacíos y errores ---------- #}
+{% macro icon_tile(name, tone="accent", small=false) -%}
+<div class="icon-tile icon-tile--{{ tone }}{% if small %} icon-tile--sm{% endif %} tilt motion-decor" aria-hidden="true">{{ icon(name, 24 if small else 32) }}</div>
+{%- endmacro %}
+
+{% macro empty_state(icon_name, title, text, action_href='', action_label='', tone='accent', compact=false) -%}
+<div class="empty{% if compact %} empty--compact{% endif %}">
+  {{ icon_tile(icon_name, tone) }}
+  <h2>{{ title }}</h2>
+  {% if text %}<p>{{ text }}</p>{% endif %}
+  {% if action_href %}{{ button(action_label, "primary", href=action_href) }}{% endif %}
 </div>
 {%- endmacro %}
 
-{% macro zone_card(zone) -%}
-<a class="card stretched" href="{{ zone.href }}">
-  <div class="row-flex" style="justify-content:space-between">
-    <strong>{{ zone.site_name }}</strong>
-    {{ status_badge(zone.status_key) }}
+{% macro error_box(title, text='', action_label='', action_href='', retry=false, inline=false, secondary_label='', secondary_href='') -%}
+<div class="error-box{% if inline %} error-box--inline{% endif %}" role="alert">
+  {{ icon_tile("info-circle", "neutral", small=true) }}
+  <div>
+    <strong>{{ title }}</strong>
+    {% if text %}<p>{{ text }}</p>{% endif %}
+    {% if action_href or retry or secondary_href %}
+    <div class="error-box__actions">
+      {% if action_href %}{{ button(action_label, "primary", href=action_href) }}{% endif %}
+      {% if retry %}{{ button(action_label, "neutral", icon_name="cargando", attrs={"data-retry": ""}) }}{% endif %}
+      {% if secondary_href %}{{ button(secondary_label, "link", href=secondary_href) }}{% endif %}
+    </div>
+    {% endif %}
   </div>
-  <p class="muted">{{ zone.gas_type }} · {{ zone.sensor_code }}</p>
-  {{ gas_tile(zone.gas_type, zone.now_txt, zone.next_txt) }}
+</div>
+{%- endmacro %}
+
+{% macro first_steps(steps) -%}
+<section class="card card-vigia border-0 shadow-sm">
+  <div class="card-header bg-transparent border-0"><h2>{{ copy.FIRST_STEPS.title }}</h2></div>
+  <div class="card-body">
+    <p class="text-body-secondary">{{ copy.FIRST_STEPS.text }}</p>
+    <ol class="first-steps">
+      {% for step in steps %}
+      <li class="{% if step.done %}is-done{% endif %}">
+        <span class="first-steps__num" aria-hidden="true">{% if step.done %}{{ icon("check2", 18) }}{% else %}{{ loop.index }}{% endif %}</span>
+        <a href="{{ step.href }}">{{ copy.FIRST_STEPS[step.key] }}</a>
+        <span class="first-steps__state">{{ copy.FIRST_STEPS.done if step.done else copy.FIRST_STEPS.pending }}</span>
+      </li>
+      {% endfor %}
+    </ol>
+  </div>
+</section>
+{%- endmacro %}
+
+{# ---------- Tarjetas, cifras y listas ---------- #}
+{% macro kpi(value, label, delta=none, help=none, icon_name=none, key=none, delta_dir=none) -%}
+<div class="kpi">
+  <span class="kpi__label">{% if icon_name %}{{ icon(icon_name, 16) }}{% endif %}{{ label }}</span>
+  <span class="kpi__value"{% if key %} data-kpi="{{ key }}"{% endif %}>{{ value }}</span>
+  {% if delta %}<span class="kpi__delta">{% if delta_dir in ("up", "down") %}{{ icon("arrow-" ~ delta_dir ~ "-short", 18) }}{% endif %}{{ delta }}</span>{% endif %}
+  {% if help %}<p class="kpi__help">{{ help }}</p>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro metric_big(value, label, help='') -%}
+<div class="card card-vigia border-0 shadow-sm">
+  <div class="card-body">{{ kpi(value, label, help=help) }}</div>
+</div>
+{%- endmacro %}
+
+{% macro gas_tile(gas, now, next, unit='%') -%}
+<div class="card card-vigia border-0 shadow-sm">
+  <div class="card-body">
+    {{ kpi(now, gas, help=next) }}
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro zone_card(zone, pick_zone=false) -%}
+{% set k = zone.status_key|status_key %}
+<a class="zone-row st-{{ k }}" href="{{ zone.zone_href or zone.href }}"
+  {% if pick_zone %}
+  hx-get="/fragmentos/zona/{{ zone.site_id }}" hx-target="#hoy-zone-detail" hx-swap="innerHTML"
+  {% endif %}
+  data-key="zona-{{ zone.sensor_id or zone.site_id }}" data-version="{{ k }}-{{ zone.now_txt }}">
+  <span>{{ status_badge(k) }}</span>
+  <strong>{{ zone.site_name }}</strong>
+  <span class="reading">{{ zone.now_txt }}</span>
+  <span class="muted">{{ zone.gas_type }}</span>
 </a>
 {%- endmacro %}
 
 {% macro alert_card(alert, can_resolve=false) -%}
-{% set key = alert.status_key|status_key %}
-{% set css_level = 'sindatos' if key == 'sin_datos' else key %}
-<article class="alert-item alert-item--{{ css_level }}">
-  <div class="alert-item__top">
-    {{ status_badge(alert.status_key) }}
+{% set k = alert.status_key|status_key %}
+<article class="list-group-item alert-row st-{{ k }}" data-key="aviso-{{ alert.id }}" data-version="{{ alert.status }}-{{ k }}">
+  <div class="alert-row__top">
+    {{ status_badge(k) }}
     <time>{{ alert.created_at or "" }}</time>
   </div>
   <h3>{{ alert.title }}</h3>
   <p>{{ alert.headline }}</p>
-  <p class="faint">{{ alert.now }} · {{ alert.expected }} · {{ alert.limit }}</p>
-  {{ explain_block(alert.why) }}
-  {{ action_block(alert.action) }}
-  <div class="alert-item__actions">
+  <dl class="readings-row">
+    <div><dt>{{ copy.NOW_LABEL }}</dt><dd>{{ alert.now_txt or "—" }}</dd></div>
+    <div><dt>{{ copy.NEXT_LABEL }}</dt><dd>{{ alert.expected_txt or "—" }}</dd></div>
+    <div><dt>{{ copy.LIMIT_LABEL }}</dt><dd>{{ alert.limit_txt or "—" }}</dd></div>
+  </dl>
+  {{ action_block(alert.action_text, k) }}
+  {{ explain_block(alert.why_text) }}
+  <div class="alert-row__actions">
     {% if can_resolve and alert.status == 'abierta' %}
-    <button class="btn" type="button" data-ack="{{ alert.id }}">{{ copy.ACK }}</button>
+    {{ button(copy.ACK, "secondary", size="sm", attrs={"data-ack": alert.id}) }}
     {% endif %}
-    <a class="btn" href="{{ alert.href }}">{{ alert.detail }}</a>
+    {{ button(alert.detail, "link", href=alert.href, size="sm") }}
   </div>
 </article>
 {%- endmacro %}
 
+{% macro alert_list(alerts, can_resolve=false) -%}
+<div class="list-group list-group-flush alert-list">
+  {% for a in alerts %}{{ alert_card(a, can_resolve) }}{% endfor %}
+</div>
+{%- endmacro %}
+
 {% macro explain_block(explanation) -%}
 {% if explanation %}
-<p>{{ explanation }}</p>
-{% endif %}
-{%- endmacro %}
-
-{% macro action_block(recommendation) -%}
-{% if recommendation %}
-<p><strong>{{ recommendation }}</strong></p>
-{% endif %}
-{%- endmacro %}
-
-{% macro metric_big(value, label, help='') -%}
-<div class="card metric-big">
-  <span class="label">{{ label }}</span>
-  <span class="reading num-lg">{{ value }}</span>
-  {% if help %}<p class="help">{{ help }}</p>{% endif %}
+<div class="why-box">
+  <h4>{{ copy.WHY }}</h4>
+  <p>{{ explanation }}</p>
 </div>
+{% endif %}
+{%- endmacro %}
+
+{% macro action_block(recommendation, level='') -%}
+{% if recommendation %}
+<div class="todo-box{% if level %} st-{{ level|status_key }}{% endif %}">
+  <h4>{{ copy.WHAT_TO_DO }}</h4>
+  <p>{{ recommendation }}</p>
+</div>
+{% endif %}
 {%- endmacro %}
 
 {% macro chart(kind, data_url='', data_json=none) -%}
@@ -106,55 +235,143 @@
      {% if data_json %}data-payload='{{ data_json | tojson }}'{% endif %}></div>
 {%- endmacro %}
 
-{% macro empty_state(icon_name, title, text, action_href='', action_label='', image='') -%}
-<div class="empty">
-  {% if image %}
-  <img src="{{ image }}" alt="">
-  {% elif icon_name in ('circle-check', 'bell') %}
-  <img src="/static/img/vacio-despejado.svg" alt="">
-  {% elif icon_name in ('circle-dashed', 'sensor') %}
-  <img src="/static/img/sensor-sin-datos.svg" alt="">
-  {% else %}
-  <img src="/static/img/vacio-despejado.svg" alt="">
-  {% endif %}
-  <h2>{{ title }}</h2>
-  <p>{{ text }}</p>
-  {% if action_href %}
-  <a class="btn btn--primary" href="{{ action_href }}">{{ action_label }}</a>
-  {% endif %}
-</div>
-{%- endmacro %}
-
-{% macro data_table(columns, rows) -%}
-<div class="table-wrap">
-<table class="table">
-  <thead><tr>{% for c in columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+{% macro data_table(columns, rows, empty_text='', reading_cols=()) -%}
+<div class="table-responsive">
+<table class="table table-hover align-middle table-vigia">
+  <thead><tr>{% for c in columns %}<th scope="col"{% if loop.index0 in reading_cols %} class="col-reading"{% endif %}>{{ c }}</th>{% endfor %}</tr></thead>
   <tbody>
   {% for row in rows %}
-    <tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>
+    <tr>{% for cell in row %}<td {% if loop.index0 in reading_cols %}class="col-reading" {% endif %}data-label="{{ columns[loop.index0] }}">{{ cell }}</td>{% endfor %}</tr>
   {% else %}
-    <tr><td colspan="{{ columns|length }}" class="muted">Sin filas</td></tr>
+    <tr><td colspan="{{ columns|length }}" class="text-body-secondary">{{ empty_text or copy.EMPTY.tabla }}</td></tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
 {%- endmacro %}
 
+{# ---------- Corte 3D de la mina (Plan 27.5) ---------- #}
+{% macro mine3d(url, cards=[], mode="live", zone_target='') -%}
+<div class="mine3d-wrap">
+  <div class="mine3d" id="mina3d-{{ mode }}" data-mine3d="{{ mode }}" data-url="{{ url }}" data-open-label="{{ copy.MINE3D.open_zone }}"{% if zone_target %} data-zone-target="{{ zone_target }}"{% endif %} hx-preserve="true">
+    <div class="mine3d__stage"></div>
+    <div class="mine3d__labels"></div>
+    {% for k in ("normal", "vigilar", "actuar", "evacuar", "sin_datos") %}
+    <template data-icon="{{ k }}">{{ icon(k|status_icon, 14) }}</template>
+    {% endfor %}
+  </div>
+  <div class="mine3d__fallback mine-list">
+    <div class="mine-list__level">{{ copy.MINE_LEVELS.manto1 }}</div>
+    {% for c in cards %}{{ zone_card(c) }}{% endfor %}
+  </div>
+  <ul class="mine3d__sr visually-hidden" aria-label="{{ copy.MINE3D.list_label }}">
+    {% for c in cards %}<li>{{ c.site_name }}: {{ c.status_key|status_word }}, {{ c.gas_type }} {{ c.now_txt }}</li>{% endfor %}
+  </ul>
+</div>
+{%- endmacro %}
+
+{% macro mine3d_deco() -%}
+<div class="mine3d mine3d--deco" data-mine3d="deco" aria-hidden="true">
+  <div class="mine3d__stage"></div>
+</div>
+{%- endmacro %}
+
+{# ---------- Formularios ---------- #}
 {% macro filter_bar() -%}
 <div class="filters">{{ caller() }}</div>
 {%- endmacro %}
 
-{% macro confirm_dialog(dialog_id, title, body, confirm_label='Confirmar') -%}
-<dialog id="{{ dialog_id }}">
-  <h2>{{ title }}</h2>
-  <p>{{ body }}</p>
-  <form method="dialog" class="row-flex">
-    <button class="btn btn--quiet" value="cancel">Cancelar</button>
-    <button class="btn btn--primary" value="ok">{{ confirm_label }}</button>
-  </form>
-</dialog>
+{% macro password_field(field_id, name, label, autocomplete="current-password", large=false, help='') -%}
+<div>
+  <label class="form-label" for="{{ field_id }}">{{ label }}</label>
+  <div class="input-group">
+    <input class="form-control{% if large %} form-control-lg{% endif %}" type="password" id="{{ field_id }}" name="{{ name }}" autocomplete="{{ autocomplete }}" required{% if help %} aria-describedby="{{ field_id }}-help"{% endif %}>
+    <button class="btn btn-light border" type="button" data-password-toggle="{{ field_id }}" aria-pressed="false" aria-controls="{{ field_id }}" data-label-show="{{ copy.ACTIONS.show }}" data-label-hide="{{ copy.ACTIONS.hide }}">{{ copy.ACTIONS.show }}</button>
+  </div>
+  {% if help %}<div class="form-text" id="{{ field_id }}-help">{{ help }}</div>{% endif %}
+</div>
 {%- endmacro %}
 
-{% macro toast(message) -%}
-<div class="toast" role="status">{{ icon("check", 18) }} {{ message }}</div>
+{% macro date_shortcuts(from_id, to_id) -%}
+<div class="btn-group date-shortcuts" role="group">
+  <button type="button" class="btn btn-light border" data-range-days="0" data-range-from="{{ from_id }}" data-range-to="{{ to_id }}">{{ copy.ACTIONS.today }}</button>
+  <button type="button" class="btn btn-light border" data-range-days="7" data-range-from="{{ from_id }}" data-range-to="{{ to_id }}">{{ copy.ACTIONS.days_7 }}</button>
+  <button type="button" class="btn btn-light border" data-range-days="30" data-range-from="{{ from_id }}" data-range-to="{{ to_id }}">{{ copy.ACTIONS.days_30 }}</button>
+</div>
+{%- endmacro %}
+
+{% macro level_filter(name, selected=(), label='') -%}
+<div class="btn-group flex-wrap" role="group"{% if label %} aria-label="{{ label }}"{% endif %}>
+  {% for k in ("vigilar", "actuar", "evacuar") %}
+  <input type="checkbox" class="btn-check" name="{{ name }}" id="{{ name }}-{{ k }}" value="{{ k }}" autocomplete="off"{% if k in selected %} checked{% endif %}>
+  <label class="btn btn-outline-primary" for="{{ name }}-{{ k }}">{{ icon(k|status_icon, 16) }}<span>{{ k|status_word }}</span></label>
+  {% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro choice_group(name, options, checked='') -%}
+<div class="choice-group" role="radiogroup">
+  {% for opt in options %}
+  <div>
+    <input type="radio" class="btn-check" name="{{ name }}" id="{{ name }}-{{ opt.value }}" value="{{ opt.value }}" autocomplete="off"{% if opt.value == checked or (not checked and loop.first) %} checked{% endif %}>
+    <label class="choice-card tilt motion-decor" for="{{ name }}-{{ opt.value }}">
+      <strong>{% if opt.icon %}{{ icon(opt.icon, 18) }}{% endif %}{{ opt.title }}</strong>
+      {% if opt.text %}<span>{{ opt.text }}</span>{% endif %}
+    </label>
+  </div>
+  {% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro upload_zone(input_id, name="file", accept=".xlsx,.csv") -%}
+<label class="dropzone" for="{{ input_id }}" data-dropzone>
+  {{ icon("cargar", 40) }}
+  <span>{{ copy.UPLOAD_DROP }}</span>
+  <input class="visually-hidden" type="file" id="{{ input_id }}" name="{{ name }}" accept="{{ accept }}">
+</label>
+{%- endmacro %}
+
+{# ---------- Diálogos y avisos emergentes ---------- #}
+{% macro modal(modal_id, title, body='', confirm_label='', confirm_kind='primary', cancel_label='', static=false) -%}
+<div class="modal fade" id="{{ modal_id }}" tabindex="-1" aria-labelledby="{{ modal_id }}-title" aria-hidden="true"{% if static %} data-bs-backdrop="static" data-bs-keyboard="false"{% endif %}>
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title" id="{{ modal_id }}-title">{{ title }}</h2>
+        {% if not static %}<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ copy.ACTIONS.close }}"></button>{% endif %}
+      </div>
+      <div class="modal-body">
+        {% if body %}<p>{{ body }}</p>{% endif %}
+        {% if caller is defined %}{{ caller() }}{% endif %}
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light border" data-bs-dismiss="modal" data-modal-safe>{{ cancel_label or copy.ACTIONS.cancel }}</button>
+        {% if confirm_label %}{{ button(confirm_label, confirm_kind, attrs={"data-modal-confirm": ""}) }}{% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro confirm_dialog(dialog_id, title, body, confirm_label='', confirm_kind='primary') -%}
+{{ modal(dialog_id, title, body, confirm_label or copy.ACTIONS.confirm, confirm_kind) }}
+{%- endmacro %}
+
+{% macro toast(message, autoshow=true) -%}
+<div class="toast" role="status" aria-live="polite" aria-atomic="true" data-bs-delay="4000"{% if autoshow %} data-autoshow{% endif %}>
+  <div class="toast-body">{{ icon("check2-circle", 18) }}<span>{{ message }}</span><button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="{{ copy.ACTIONS.dismiss }}"></button></div>
+</div>
+{%- endmacro %}
+
+{# Piezas que app.js clona: avisos emergentes, ícono de carga y caja de error. #}
+{% macro client_templates() -%}
+<div class="toast-container position-fixed bottom-0 end-0 p-3" id="toasts"></div>
+<template id="tpl-toast">{{ toast("", autoshow=false) }}</template>
+<template id="tpl-toast-error">
+  <div class="toast" role="alert" aria-live="assertive" aria-atomic="true" data-bs-delay="6000">
+    <div class="toast-body">{{ icon("info-circle", 18) }}<span></span><button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="{{ copy.ACTIONS.dismiss }}"></button></div>
+  </div>
+</template>
+<template id="tpl-icon-busy">{{ icon("cargando", 18) }}</template>
+<template id="tpl-error-box">{{ error_box("", "", copy.ERRORS.fragment_action, retry=true, inline=true) }}</template>
 {%- endmacro %}

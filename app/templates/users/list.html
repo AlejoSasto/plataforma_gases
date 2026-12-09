@@ -20,11 +20,11 @@
         <td>{{ u.last_login_label }}</td>
         <td>{{ u.status }}</td>
         <td class="actions">
-          <button class="btn btn-ghost" type="button" data-role="{{ u.id }}">Rol</button>
-          <button class="btn btn-ghost" type="button" data-zones="{{ u.id }}">Zonas</button>
-          {% if u.locked %}<button class="btn btn-ghost" type="button" data-unlock="{{ u.id }}">Desbloquear</button>{% endif %}
-          <button class="btn btn-ghost" type="button" data-force="{{ u.id }}">Pedir contraseña</button>
-          {% if u.is_active %}<button class="btn btn-ghost" type="button" data-off="{{ u.id }}">Desactivar</button>{% endif %}
+          <button class="btn btn-light border btn-sm" type="button" data-role="{{ u.id }}">Rol</button>
+          <button class="btn btn-light border btn-sm" type="button" data-zones="{{ u.id }}">Zonas</button>
+          {% if u.locked %}<button class="btn btn-light border btn-sm" type="button" data-unlock="{{ u.id }}">Desbloquear</button>{% endif %}
+          <button class="btn btn-light border btn-sm" type="button" data-force="{{ u.id }}">Pedir contraseña</button>
+          {% if u.is_active %}<button class="btn btn-light border btn-sm" type="button" data-off="{{ u.id }}">Desactivar</button>{% endif %}
         </td>
       </tr>
       {% endfor %}
@@ -48,7 +48,7 @@
       <select id="inv-sites" multiple size="4">
         {% for s in sites %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
       </select>
-      <button class="btn" type="submit">Enviar invitación</button>
+      <button class="btn btn-primary" type="submit">Enviar invitación</button>
       <p class="help" id="inv-msg"></p>
     </form>
   </div>
@@ -60,14 +60,14 @@
       <select id="role-ids" multiple size="6">
         {% for r in roles %}<option value="{{ r.id }}">{{ r.label or r.name }}</option>{% endfor %}
       </select>
-      <button class="btn" type="submit">Guardar rol</button>
+      <button class="btn btn-primary" type="submit">Guardar rol</button>
     </form>
     <form id="zone-form" class="stack hidden">
       <input type="hidden" id="zone-uid">
       <select id="zone-ids" multiple size="6">
         {% for s in sites %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
       </select>
-      <button class="btn" type="submit">Guardar zonas</button>
+      <button class="btn btn-primary" type="submit">Guardar zonas</button>
     </form>
   </div>
 </div>

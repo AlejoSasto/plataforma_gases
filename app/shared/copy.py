@@ -49,40 +49,43 @@ STATUS_WORD = {
 }
 
 STATUS_ICON = {
-    "normal": "circle-check",
-    "vigilar": "eye",
-    "actuar": "triangle-alert",
-    "evacuar": "siren",
-    "sin_datos": "circle-dashed",
+    "normal": "st_normal",
+    "vigilar": "st_vigilar",
+    "actuar": "st_actuar",
+    "evacuar": "st_evacuar",
+    "sin_datos": "st_sin_datos",
 }
 
 NAV = {
     "hoy": "Hoy",
     "avisos": "Avisos",
-    "zonas": "Equipos",
+    "zonas": "Zonas y sensores",
     "historial": "Historial",
     "informes": "Informes",
-    "confiabilidad": "Confiabilidad",
-    "equipo": "Equipo",
-    "ajustes": "Ajustes",
-    "laboratorio": "Laboratorio",
-    "contactos": "Contactos",
-    "bitacora": "Bitácora",
-    "cuenta": "Mi cuenta",
+    "resumen": "Resumen para gerencia",
+    "confiabilidad": "Qué tan bien avisa Vigía",
     "cargar": "Cargar datos",
     "calidad": "Calidad de los datos",
+    "ajustes": "Límites de seguridad",
+    "laboratorio": "Laboratorio",
+    "equipo": "Personas",
+    "contactos": "Contactos de emergencia",
+    "pantallas": "Pantallas de sala",
+    "bitacora": "Registro de actividad",
     "ayuda": "Ayuda",
+    "cuenta": "Mi cuenta",
+    "salir": "Salir",
     "mas": "Más",
-    "pantallas": "Pantallas",
-    "resumen": "Resumen",
     "menu": "Abrir menú",
     "cerrar_menu": "Cerrar menú",
+    "saltar": "Saltar al contenido",
+    "volver": "Volver",
 }
 
 NAV_GROUP = {
-    "operacion": "Operación",
-    "seguimiento": "Seguimiento",
-    "datos": "Datos",
+    "turno": "El turno",
+    "informes": "Informes",
+    "datos": "Datos y ajustes",
     "admin": "Administración",
 }
 
@@ -135,11 +138,13 @@ ASK_DENIED = "No puedes consultar eso con tu rol."
 NO_MODEL = "Por ahora mostramos solo lo que marcan los sensores"
 NO_FORECAST = NO_MODEL
 CHART_EMPTY = "Este sensor no tiene lecturas en este periodo"
+CHART_EMPTY_LEAD = "Aún no hay cifras de anticipación para graficar"
+CHART_EMPTY_GENERIC = "No hay datos para este gráfico"
 CHART_ERROR = "No pudimos cargar el gráfico. Intenta de nuevo"
 CHART_RETRY = "Reintentar"
 LAB_BADGE = "Área técnica"
 LOGIN_TITLE = "Ingresar"
-LOGIN_SUB = "Saber a tiempo qué está pasando con los gases en la mina."
+LOGIN_SUB = "Saber a tiempo qué pasa con los gases en la mina."
 LOGIN_HINT = "Usa el correo con el que te invitaron."
 LOGIN_STATUS = "El sistema está funcionando y recibe datos"
 MINE_LABEL = "Caso de estudio · Cundinamarca"
@@ -157,7 +162,395 @@ EMPTY_ALERTS_TEXT = "Si algo cambia, aparecerá aquí con qué hacer."
 ACK = "Ya lo vi"
 RESOLVE = "Cerrar aviso"
 BACK_HOME = "Volver al inicio"
-TECHNICAL_NOTE = "Esta pantalla es del área técnica."
+TECHNICAL_NOTE = "Área técnica. Aquí se usan términos de ciencia de datos."
+TECH_LABEL = "Técnico"
+
+PAGE_PURPOSE = {
+    "avisos": "Aquí ves lo que necesita atención y marcas lo que ya revisaste.",
+    "zonas": "Elige una zona para ver cómo van sus gases ahora y en los próximos minutos.",
+    "informes": "Descarga un resumen en PDF o Excel para el equipo o para gerencia.",
+    "ajustes": "Estos valores deciden cuándo Vigía muestra Vigilar, Actuar ya o Evacuar.",
+    "historial": "Aquí revisas cómo estuvieron los gases en los días anteriores.",
+    "confiabilidad": "Aquí ves si Vigía avisó a tiempo cuando la situación era peligrosa.",
+    "resumen": "Cifras del periodo para contarle a gerencia cómo estuvo la mina.",
+    "cargar": "Sube el archivo de lecturas para que Vigía pueda mostrar la mina.",
+    "calidad": "Revisa si las lecturas llegan completas y sin problemas.",
+    "equipo": "Invita a las personas del turno y define qué puede hacer cada una.",
+    "contactos": "Personas a las que Vigía avisa cuando hay una situación grave.",
+    "pantallas": "Pantallas de la sala de control que muestran la mina sin iniciar sesión.",
+    "bitacora": "Quién ingresó, quién vio avisos y quién cambió límites.",
+    "ayuda": "Guías cortas para leer Vigía en el turno.",
+    "cuenta": "Tu nombre, tu contraseña y si quieres el modo noche o avisos con sonido.",
+    "laboratorio": "Área técnica para comparar y revisar modelos con datos reales.",
+}
+
+LEGEND = {
+    "normal": "Todo dentro de lo esperado.",
+    "vigilar": "Está subiendo. Mantente atento.",
+    "actuar": "Se espera que llegue al límite pronto. Sigue el protocolo.",
+    "evacuar": "Nivel peligroso. Saca al personal de la zona.",
+    "sin_datos": "El sensor no envía lecturas. No sabemos cómo está.",
+}
+
+EMPTY = {
+    "hoy_avisos_title": "No hay avisos abiertos",
+    "hoy_avisos_text": "La mina está tranquila. Si algo cambia, aparecerá aquí con qué hacer.",
+    "hoy_sensores_title": "Todavía no llegan lecturas",
+    "hoy_sensores_text": "Cuando los detectores envíen datos, aquí verás cada zona. Avísale al administrador si esperabas verlas.",
+    "avisos_filtros_title": "Ningún aviso coincide",
+    "avisos_filtros_text": "Prueba con otro nivel o con todas las zonas.",
+    "avisos_filtros_action": "Quitar filtros",
+    "informes_title": "Aún no has generado informes",
+    "informes_text": "Elige un tipo y un periodo a la izquierda. El primero tarda unos segundos.",
+    "tabla": "No hay nada en esta lista todavía.",
+    "ayuda_title": "No encontramos esa búsqueda",
+    "ayuda_q_title": "No encontramos «{q}»",
+    "ayuda_text": "Prueba con otra palabra, por ejemplo aviso o límite.",
+    "ayuda_action": "Ver todas las guías",
+    "avisos_cerrados_title": "Aún no hay avisos cerrados",
+    "avisos_cerrados_text": "Cuando cierres un aviso, quedará aquí con su nota.",
+    "sensor_periodo_title": "Este sensor no tiene lecturas entre {desde} y {hasta}",
+    "sensor_periodo_text": "Su última lectura fue el {fecha}.",
+    "sensor_periodo_action": "Ver ese día",
+    "confiabilidad_title": "Aún no hay suficientes situaciones para medir",
+    "confiabilidad_text": "Necesitamos al menos {n} situaciones evaluadas. Llevamos {k}.",
+    "historial_title": "No hay lecturas guardadas todavía",
+    "historial_text": "El historial se llena con cada carga de datos.",
+    "historial_action": "Cargar datos",
+    "bitacora_title": "Sin actividad en este periodo",
+    "bitacora_text": "Aquí queda quién ingresó, quién vio y cerró avisos, y quién cambió límites.",
+    "cargar_title": "Aún no has cargado archivos",
+    "cargar_text": "Cuando cargues el primer archivo del detector, aquí verás cómo quedó.",
+}
+
+ERRORS = {
+    "network_title": "Sin conexión con Vigía",
+    "network_text": "Lo que ves puede estar desactualizado. Vigía vuelve a intentar cada 30 s.",
+    "network_action": "Reintentar ahora",
+    "fragment_title": "No pudimos actualizar esta parte",
+    "fragment_text": "El resto de la pantalla sigue funcionando.",
+    "fragment_action": "Reintentar",
+    "session_title": "Tu sesión terminó",
+    "session_text": "Vuelve a ingresar para seguir donde ibas.",
+    "session_action": "Ingresar",
+    "forbidden_title": "Esta pantalla no es para tu rol",
+    "forbidden_text": "Si la necesitas para tu trabajo, pídele acceso a quien administra las personas.",
+    "forbidden_action": "Volver a Hoy",
+    "not_found_title": "No encontramos esa página",
+    "not_found_text": "Puede que el enlace sea viejo o que el aviso ya no exista.",
+    "not_found_action": "Ir a Hoy",
+    "server_title": "Algo falló en Vigía",
+    "server_text": "Ya quedó registrado. Si se repite, avísale al administrador con la hora.",
+    "server_text_at": "Ya quedó registrado. Si se repite, avísale al administrador con la hora: {hora}.",
+    "server_action": "Volver a intentar",
+    "not_found_help": "Buscar en Ayuda",
+    "chart_title": "No pudimos dibujar el gráfico",
+    "chart_text": "Las lecturas siguen en la tabla de abajo.",
+    "chart_action": "Reintentar",
+    "report_failed_title": "No pudimos preparar el informe",
+    "report_failed_text": "Prueba con un periodo más corto o vuelve a intentar en un momento.",
+    "report_failed_action": "Volver a intentar",
+    "report_empty_title": "No hay datos en ese periodo",
+    "report_empty_text": "Elige otras fechas.",
+    "report_empty_range": "Elige otras fechas. Hay lecturas entre {desde} y {hasta}.",
+    "report_empty_action": "Usar esas fechas",
+    "upload_type_title": "Ese archivo no se puede cargar",
+    "upload_type_text": "Usa un archivo Excel (.xlsx) o CSV exportado del detector.",
+    "upload_type_action": "Ver ejemplo de archivo",
+    "upload_columns_title": "Al archivo le faltan columnas",
+    "upload_columns_text": "Necesitamos: fecha y hora, sensor, gas y valor. Faltan: {faltan}.",
+    "upload_columns_action": "Descargar plantilla",
+    "upload_size_title": "El archivo pesa más de {max} MB",
+    "upload_size_text": "Divide el archivo por meses y cárgalos por separado.",
+    "form_required": "Escribe {campo}.",
+    "form_date_range": "La fecha final debe ser después del {desde}.",
+    "validation_text": "Revisa los campos marcados y vuelve a intentar.",
+    "ack_failed_title": "No se guardó Ya lo vi",
+    "ack_failed_text": "Revisa la conexión y vuelve a tocar el botón.",
+    "ack_failed_action": "Reintentar",
+    "resolve_failed_title": "No se cerró el aviso",
+    "resolve_failed_text": "Revisa la conexión y vuelve a intentar. La nota que escribiste sigue ahí.",
+    "sessions_failed_title": "No pudimos cargar las sesiones",
+    "sessions_failed_text": "Revisa la conexión y vuelve a abrir Mi cuenta.",
+    "sessions_failed_action": "Reintentar",
+    "request": "No pudimos completar la solicitud. Revisa la conexión y vuelve a intentar.",
+}
+
+SUPPORT_NOTE = (
+    "Vigía es una herramienta de apoyo: ayuda a ver y anticipar, pero no reemplaza "
+    "el detector personal ni los procedimientos de la mina."
+)
+LOGIN_CLAIM = "Información a tiempo para cuidar a las personas y al entorno."
+LAST_UPDATED = "Actualizado por última vez a las {hora}"
+
+FRESHNESS = {
+    "none": "Sin lecturas todavía",
+    "fresh_one": "Datos de hace 1 min",
+    "fresh": "Datos de hace {n} min",
+    "late": "Datos con retraso: última lectura hace {n} min",
+    "stale": (
+        "No llegan datos desde hace {n} min. "
+        "Lo que ves puede no ser la situación actual. Revisa la conexión de los sensores."
+    ),
+}
+
+BUSY = {
+    "saving": "Guardando…",
+    "loading": "Cargando…",
+    "sending": "Enviando…",
+    "acknowledging": "Marcando como visto…",
+    "closing": "Cerrando aviso…",
+    "preparing_report": "Preparando informe…",
+    "uploading": "Cargando archivo…",
+    "signing_in": "Ingresando…",
+}
+
+DONE = {
+    "ack_ok": "Marcado como visto",
+    "resolve_ok": "Aviso cerrado",
+    "report_ready": "Informe listo",
+    "limit_saved": "Límite guardado",
+    "saved": "Cambios guardados",
+    "invited": "Invitación enviada",
+    "revoked": "Pantalla revocada",
+    "deactivated": "Persona desactivada",
+}
+
+ACTIONS = {
+    "cancel": "Cancelar",
+    "confirm": "Confirmar",
+    "close": "Cerrar",
+    "dismiss": "Cerrar mensaje",
+    "retry": "Reintentar",
+    "show": "Mostrar",
+    "hide": "Ocultar",
+    "today": "Hoy",
+    "days_7": "7 días",
+    "days_30": "30 días",
+    "previous": "Anteriores",
+    "next": "Siguientes",
+    "back": "Volver",
+}
+PAGE_OF = "Página {n} de {total}"
+
+CONFIRM = {
+    "resolve_title": "Cerrar aviso",
+    "resolve_text": "Escribe qué se revisó y qué se hizo. La nota queda en el registro del aviso.",
+    "resolve_evacuar_text": (
+        "¿Cerrar el aviso de Evacuar en {zona}? Confirma que la zona ya está ventilada y medida en sitio."
+    ),
+    "note_label": "Nota de cierre",
+    "note_help": "Qué se revisó y qué se hizo.",
+    "note_required": "Escribe la nota de cierre.",
+    "limit_title": "Cambiar límite",
+    "limit_text": "{gas}: {nivel} pasa de {antes} a {despues}.",
+    "limit_who": "El cambio queda registrado a nombre de {nombre}.",
+    "revoke_title": "Revocar pantalla de sala",
+    "revoke_text": "La pantalla dejará de mostrar la mina. Para usarla otra vez hay que vincularla de nuevo.",
+    "deactivate_title": "Desactivar a esta persona",
+    "deactivate_text": "{nombre} no podrá ingresar a Vigía. Puedes activarla de nuevo después.",
+}
+
+MOTION = {
+    "reduce_label": "Reducir animaciones",
+    "reduce_help": "Quita los movimientos decorativos. Los avisos se siguen viendo igual.",
+}
+
+KPI_DELTA = {
+    "less": "{n} menos que {ref}",
+    "more": "{n} más que {ref}",
+    "same": "Igual que {ref}",
+}
+
+UPLOAD_DROP = "Arrastra aquí el archivo del detector o elígelo"
+
+ALERT_DETAIL = {
+    "timeline": "Línea de tiempo",
+    "created": "Creado",
+    "seen_by": "Visto por {nombre}",
+    "someone": "alguien del equipo",
+    "closed": "Cerrado",
+    "source_title": "De dónde sale este aviso",
+    "source": "Origen: {archivo}",
+    "source_accordion": "De dónde sale este aviso",
+}
+
+REPORTS_UI = {
+    "generate": "Generar",
+    "preview_title": "Vista previa",
+    "pick_type": "Tipo de informe",
+    "type_alertas": "Avisos del periodo",
+    "type_alertas_help": "Listado de avisos con nivel, zona y tiempo hasta cerrar.",
+    "type_ejecutivo": "Resumen para gerencia",
+    "type_ejecutivo_help": "Cifras del periodo, comparación y zonas que más avisaron.",
+    "type_confiabilidad": "Qué tan bien avisa Vigía",
+    "type_confiabilidad_help": "Avisos a tiempo y situaciones que no alcanzó a anticipar.",
+    "period_label": "Periodo",
+    "period_7": "7 días",
+    "period_30": "30 días",
+    "period_month": "Este mes",
+    "period_custom": "Personalizado",
+    "from": "Desde",
+    "to": "Hasta",
+    "download_pdf": "Descargar PDF",
+    "download_xlsx": "Descargar Excel",
+    "generated_title": "Informes anteriores",
+    "col_type": "Tipo",
+    "col_period": "Periodo",
+    "col_date": "Fecha",
+    "col_action": "Descargar",
+    "preparing": "Preparando el informe…",
+    "ready": "Listo. Descargando…",
+}
+
+PROFILE_UI = {
+    "subtitle": "Datos, contraseña, verificación en dos pasos y sesiones.",
+    "name": "Nombre",
+    "email": "Correo",
+    "roles": "Roles",
+    "logout": "Cerrar sesión",
+    "password_title": "Cambiar contraseña",
+    "password_current": "Contraseña actual",
+    "password_new": "Nueva contraseña",
+    "password_hint": "Al menos 12 caracteres. Evita tu nombre y las claves demasiado comunes.",
+    "password_save": "Actualizar",
+    "must_change": "Crea tu nueva contraseña para seguir.",
+    "totp_required": "Activa la verificación en dos pasos. Es obligatoria para tu rol.",
+    "totp_title": "Verificación en dos pasos",
+    "totp_on": "Ya está activa. Guarda los códigos de respaldo en un lugar seguro.",
+    "totp_off": "Usa una aplicación de autenticación. Te pediremos un código de 6 dígitos al ingresar.",
+    "totp_activate": "Activar",
+    "totp_code": "Código actual",
+    "totp_confirm": "Confirmar",
+    "totp_add_app": "Añade esta cuenta en tu aplicación: ",
+    "totp_done": "Listo. Guarda estos códigos.",
+    "totp_bad_code": "Ese código no coincide.",
+    "backup_title": "Códigos de respaldo (un solo uso):",
+    "sessions_title": "Sesiones activas",
+    "sessions_close_one": "Cerrar esta sesión",
+    "sessions_close_all": "Cerrar todas",
+    "sessions_empty": "No hay otras sesiones activas.",
+}
+
+RECOVER = {
+    "title": "Recuperar contraseña",
+    "new_title": "Crea una contraseña nueva",
+    "hint_reset": "Elige una contraseña nueva de al menos 12 caracteres.",
+    "hint_request": "Te enviaremos un enlace si el correo está en el sistema.",
+    "email": "Correo",
+    "save": "Guardar",
+    "send": "Enviar enlace",
+    "back_login": "Volver a ingresar",
+}
+
+INVITE = {
+    "title": "Crea tu contraseña",
+    "hint": "Mínimo 12 caracteres. Evita tu nombre y las contraseñas demasiado comunes.",
+    "enter": "Entrar",
+}
+
+TURNO = {
+    "title": "Revisar un turno",
+    "purpose": "Avisos y lecturas de un turno pasado.",
+    "date": "Fecha",
+    "shift": "Turno",
+    "shift_morning": "Mañana",
+    "shift_afternoon": "Tarde",
+    "shift_night": "Noche",
+    "apply": "Ver turno",
+    "alerts_title": "Avisos del turno",
+    "empty_pick": "Elige una fecha con lecturas",
+    "empty_pick_text": "Selecciona fecha y turno para ver qué pasó.",
+    "no_alerts": "En ese turno no hubo avisos.",
+    "no_data": "No hay lecturas para esa fecha. La última lectura disponible es del {fecha}.",
+}
+
+LAB_TABS = {
+    "overview": "Resultados",
+    "por-que-gano": "Por qué ganó",
+    "contra-realidad": "Contra realidad",
+    "curva": "Curva de decisión",
+    "calibracion": "Calibración",
+    "que-mira": "Qué mira el modelo",
+    "ficha": "Ficha del modelo",
+}
+
+HOY_GAS_COLS = ("Gas", "Ahora", "En 12 min", "Estado")
+
+HELP = {
+    "search_label": "Buscar en el manual",
+    "search_button": "Buscar",
+    "no_pages": "Todavía no hay páginas para tu rol.",
+    "guides": "Guías",
+}
+
+MINE3D = {
+    "list_label": "Zonas de la mina por nivel",
+    "open_zone": "Abrir {zona}",
+    "no_reading": "Sin lectura",
+}
+
+MINE_LEVELS = {
+    "superficie": "Superficie",
+    "manto1": "Manto 1",
+    "manto2": "Manto 2",
+}
+
+FIRST_STEPS = {
+    "title": "Primeros pasos",
+    "text": "Sigue estos pasos para que el turno pueda usar Vigía.",
+    "done": "Hecho",
+    "pending": "Pendiente",
+    "cargar": "Carga el primer archivo de lecturas",
+    "limites": "Revisa los límites de cada gas",
+    "equipo": "Invita a las personas del turno",
+    "contactos": "Agrega los contactos de emergencia",
+    "pantallas": "Conecta la pantalla de la sala de control",
+}
+
+TOUR = {
+    "welcome_title": "Bienvenido a Vigía",
+    "welcome_text": "Vigía te muestra cómo están los gases en la mina y te avisa antes de que lleguen al límite. Te mostramos cómo leerlo en tres pasos.",
+    "start": "Empezar",
+    "later": "Ahora no",
+    "next": "Siguiente",
+    "done": "Listo",
+    "again": "Ver el recorrido otra vez",
+    "operador": (
+        "Esta franja resume toda la mina. Si dice Normal, no hay nada que hacer.",
+        "Los colores siempre van con una palabra: Normal, Vigilar, Actuar ya, Evacuar o Sin datos.",
+        "Cuando algo cambia, aparece en Avisos con qué hacer. Toca Ya lo vi para que tu equipo sepa que lo estás atendiendo.",
+    ),
+    "gerencia": (
+        "En Resumen ves las cifras del periodo y si hubo más o menos avisos que antes.",
+        "En Informes descargas ese resumen para compartirlo.",
+    ),
+    "analista": (
+        "En Cargar datos entran las lecturas de los detectores.",
+        "El Laboratorio es el área técnica. El turno no lo necesita para decidir.",
+    ),
+}
+
+IDLE_TITLE = "Tu sesión se cerrará en 60 s por inactividad."
+IDLE_STAY = "Seguir conectado"
+IDLE_LEAVE = "Salir"
+NIGHT = "Modo noche"
+SOUND_ON = "Activar avisos con sonido"
+FRESH_STALE_TITLE = "Sin datos"
+GLANCE = "De un vistazo"
+PDF_COLUMNS = ("Fecha", "Zona", "Sensor", "Nivel", "Estado")
+WHAT_TO_DO = "Qué hacer"
+WHY = "Por qué avisamos"
+NOW_LABEL = "Ahora"
+NEXT_LABEL = "En 10 min"
+LIMIT_LABEL = "Límite"
+MINE_NOW = "La mina ahora"
+OPEN_ALERTS = "Avisos abiertos"
+SEE_ALL = "Ver los avisos"
+YOUR_SHIFT = "Tu turno"
+HOW_TO = "Cómo usar esta pantalla"
+EMAIL_LABEL = "Correo"
+PASSWORD_LABEL = "Contraseña"
 
 
 def status_word(level: str | None) -> str:
@@ -184,7 +577,7 @@ def status_key(level: str | None) -> str:
 
 
 def status_icon(level: str | None) -> str:
-    return STATUS_ICON.get(status_key(level), "circle-dashed")
+    return STATUS_ICON.get(status_key(level), "st_sin_datos")
 
 
 def number_es(value: float | int | None, decimals: int = 2) -> str:
@@ -244,6 +637,22 @@ def range_phrase(lo: float, hi: float, unit: str = "%") -> str:
     return f"Podría estar entre {number_es(lo)} {unit} y {number_es(hi)} {unit}".strip()
 
 
+def zone_reading(gas: str | None, value: str | None, unit: str | None) -> str:
+    if value in (None, ""):
+        return MINE3D["no_reading"]
+    parts = [gas or "", str(value), unit or ""]
+    return " ".join(p for p in parts if p).strip()
+
+
+def kpi_delta(diff: float | int | None, ref: str) -> str:
+    if diff is None:
+        return ""
+    if diff == 0:
+        return KPI_DELTA["same"].format(ref=ref)
+    key = "less" if diff < 0 else "more"
+    return KPI_DELTA[key].format(n=number_es(abs(diff), 1), ref=ref)
+
+
 def ahead_minutes(n: int) -> str:
     return f"En los próximos {n} minutos"
 
@@ -296,10 +705,134 @@ def reliability_fa(n: float) -> str:
 
 def banner_summary(n_attention: int) -> str:
     if n_attention <= 0:
-        return "Todo normal"
+        return "Todo está dentro de lo esperado"
     if n_attention == 1:
-        return "1 zona requiere atención"
-    return f"{n_attention} zonas requieren atención"
+        return "Una zona necesita atención"
+    return f"{n_attention} zonas necesitan atención"
+
+
+def see_all_alerts(n: int) -> str:
+    if n <= 0:
+        return SEE_ALL
+    return f"Ver los {n} avisos"
+
+
+def hoy_turno_summary(open_count: int, seen_count: int) -> str:
+    return f"{open_count} avisos · {seen_count} atendidos"
+
+
+def hoy_ack_wait(minutes: int) -> str:
+    if minutes <= 0:
+        return "Marca «Ya lo vi» en cada aviso abierto."
+    return f"{minutes} min hasta «Ya lo vi»"
+
+
+def zone_ahead_title(site_name: str, horizon: int) -> str:
+    return f"{site_name}: ahora y en los próximos {horizon} min"
+
+
+def banner_sentence(
+    *,
+    level: str,
+    zone: str | None = None,
+    gas: str | None = None,
+    minutes: int | None = None,
+    n_attention: int = 0,
+) -> str:
+    key = status_key(level)
+    if key == "sin_datos":
+        return "No llegan datos. Lo que ves puede no ser la situación actual."
+    if n_attention <= 0 or key == "normal":
+        return "Todo está dentro de lo esperado. No hay nada que hacer."
+    place = f"En {zone}" if zone else "En la mina"
+    gas_bit = f" el {gas}" if gas else ""
+    if minutes:
+        return f"{place}{gas_bit} podría llegar al límite en unos {minutes} minutos."
+    word = status_word(key)
+    return f"{place}{gas_bit} está en {word}."
+
+
+def client_strings() -> dict[str, Any]:
+    """Textos para el navegador. `PG.t("errors.offline")` lee las claves anidadas."""
+    return {
+        "errors": {
+            "offline": ERRORS["network_title"],
+            "offline_text": ERRORS["network_text"],
+            "offline_action": ERRORS["network_action"],
+            "generic": ERRORS["request"],
+            "validation": ERRORS["validation_text"],
+            "http_401": ERRORS["session_title"],
+            "http_401_text": ERRORS["session_text"],
+            "http_401_action": ERRORS["session_action"],
+            "http_403": ERRORS["forbidden_title"],
+            "http_403_text": ERRORS["forbidden_text"],
+            "http_404": ERRORS["not_found_title"],
+            "http_404_text": ERRORS["not_found_text"],
+            "http_422": ERRORS["validation_text"],
+            "http_500": ERRORS["server_title"],
+            "http_500_text": ERRORS["server_text_at"],
+            "fragment": ERRORS["fragment_title"],
+            "fragment_text": ERRORS["fragment_text"],
+            "fragment_action": ERRORS["fragment_action"],
+            "chart": ERRORS["chart_title"],
+            "chart_text": ERRORS["chart_text"],
+            "chart_action": ERRORS["chart_action"],
+            "ack_failed": ERRORS["ack_failed_title"],
+            "ack_failed_text": ERRORS["ack_failed_text"],
+            "resolve_failed": ERRORS["resolve_failed_title"],
+            "resolve_failed_text": ERRORS["resolve_failed_text"],
+            "report_failed": ERRORS["report_failed_title"],
+            "report_failed_text": ERRORS["report_failed_text"],
+            "report_empty": ERRORS["report_empty_title"],
+            "report_empty_text": ERRORS["report_empty_text"],
+            "report_failed_action": ERRORS["report_failed_action"],
+            "sessions_failed": ERRORS["sessions_failed_title"],
+            "sessions_failed_text": ERRORS["sessions_failed_text"],
+            "sessions_failed_action": ERRORS["sessions_failed_action"],
+            "form_required": ERRORS["form_required"],
+            "form_date_range": ERRORS["form_date_range"],
+            "last_updated": LAST_UPDATED,
+        },
+        "alerts": {
+            "ack_ok": DONE["ack_ok"],
+            "resolve_ok": DONE["resolve_ok"],
+            "note_required": CONFIRM["note_required"],
+        },
+        "profile": {
+            "sessions_empty": PROFILE_UI["sessions_empty"],
+            "sessions_close_one": PROFILE_UI["sessions_close_one"],
+            "totp_add": PROFILE_UI["totp_add_app"],
+            "totp_done": PROFILE_UI["totp_done"],
+            "totp_bad": PROFILE_UI["totp_bad_code"],
+        },
+        "reports": {
+            "ready": REPORTS_UI["ready"],
+        },
+        "charts": {
+            "empty": CHART_EMPTY,
+            "empty_lead": CHART_EMPTY_LEAD,
+            "empty_generic": CHART_EMPTY_GENERIC,
+        },
+        "done": dict(DONE),
+        "busy": dict(BUSY),
+        "actions": dict(ACTIONS),
+        "idle": {"title": IDLE_TITLE, "stay": IDLE_STAY, "leave": IDLE_LEAVE},
+        "network_title": ERRORS["network_title"],
+        "network_text": ERRORS["network_text"],
+        "network_action": ERRORS["network_action"],
+        "fragment_title": ERRORS["fragment_title"],
+        "fragment_text": ERRORS["fragment_text"],
+        "fragment_action": ERRORS["fragment_action"],
+        "session_title": ERRORS["session_title"],
+        "request": ERRORS["request"],
+        "chart_error": CHART_ERROR,
+        "chart_retry": CHART_RETRY,
+        "idle_title": IDLE_TITLE,
+        "idle_stay": IDLE_STAY,
+        "idle_leave": IDLE_LEAVE,
+        "ack_failed_title": ERRORS["ack_failed_title"],
+        "ack_failed_text": ERRORS["ack_failed_text"],
+    }
 
 
 def audit_phrase(who: str, action: str, when: str, details: str | None = None) -> str:
@@ -372,7 +905,36 @@ def operative_strings() -> list[str]:
         RESOLVE,
         BACK_HOME,
         *NAV.values(),
+        *NAV_GROUP.values(),
         *STATUS_WORD.values(),
+        *PAGE_PURPOSE.values(),
+        *LEGEND.values(),
+        *EMPTY.values(),
+        *ERRORS.values(),
+        TOUR["welcome_title"],
+        TOUR["welcome_text"],
+        *TOUR["operador"],
+        *TOUR["gerencia"],
+        *TOUR["analista"],
+        IDLE_TITLE,
+        SUPPORT_NOTE,
+        LOGIN_CLAIM,
+        LAST_UPDATED,
+        UPLOAD_DROP,
+        PAGE_OF,
+        *BUSY.values(),
+        *DONE.values(),
+        *ACTIONS.values(),
+        *CONFIRM.values(),
+        *MOTION.values(),
+        *KPI_DELTA.values(),
+        *MINE3D.values(),
+        *MINE_LEVELS.values(),
+        *HELP.values(),
+        *FRESHNESS.values(),
+        *ALERT_DETAIL.values(),
+        *FIRST_STEPS.values(),
+        GLANCE,
         banner_summary(0),
         banner_summary(2),
         reliability_recall(9),

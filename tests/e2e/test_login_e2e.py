@@ -12,8 +12,9 @@ def test_ingresar_shows_natural_copy() -> None:
     from fastapi.testclient import TestClient
 
     from app.main import app
+    from app.shared.copy import LOGIN_CLAIM
 
     html = TestClient(app).get("/ingresar").text
     assert "Ingresar" in html
-    assert "Saber a tiempo qué está pasando con los gases en la mina." in html
+    assert LOGIN_CLAIM in html
     del playwright

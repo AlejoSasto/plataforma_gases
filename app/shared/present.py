@@ -125,6 +125,11 @@ def present_alert(alert: dict[str, Any]) -> dict[str, Any]:
         "status_ui": status_ui,
         "href": f"/avisos/{alert.get('id')}",
         "minutes": minutes,
+        "now_txt": str(now_value),
+        "expected_txt": str(expected),
+        "limit_txt": str(limit),
+        "why_text": str(why).rstrip("."),
+        "action_text": str(action).rstrip("."),
     }
     for key in ("created_at", "acknowledged_at", "resolved_at", "expected_at"):
         val = presented.get(key)

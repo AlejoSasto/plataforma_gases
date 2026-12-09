@@ -1,19 +1,19 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header, empty_state %}
-{% block page_title %}Equipos{% endblock %}
+{% from "components/macros.html" import page_header, empty_state, status_badge %}
+{% block page_title %}{{ copy.NAV.zonas }}{% endblock %}
 {% block content %}
-{{ page_header("Equipos", "Cada detector con los gases que mide. No hay zonas hasta que la mina las ubique.") }}
-{% if instruments %}
-<div class="zone-grid">
-  {% for item in instruments %}
-  <a class="card" href="/equipos/{{ item.id }}">
-    <h2>Detector {{ item.serial }}</h2>
-    <p class="help">{{ item.gases or "Sin gases" }}</p>
-    <p class="muted">{{ item.last_seen or "Sin lecturas" }}</p>
+{{ page_header(copy.NAV.zonas, copy.PAGE_PURPOSE.zonas) }}
+{% if zones %}
+<div class="zone-grid" role="list">
+  {% for item in zones %}
+  <a class="card zone-row zone-row--{{ 'sindatos' if item.status_key == 'sin_datos' else item.status_key }}" href="/zonas/{{ item.id }}" role="listitem">
+    <h2>{{ item.name }}</h2>
+    <p class="help">{{ item.sensors_count }} sensores</p>
+    {{ status_badge(item.status_key) }}
   </a>
   {% endfor %}
 </div>
 {% else %}
-  {{ empty_state("map", copy.EMPTY_SENSORS_TITLE, copy.EMPTY_SENSORS_TEXT) }}
+  {{ empty_state("geo-alt", copy.EMPTY_SENSORS_TITLE, copy.EMPTY_SENSORS_TEXT) }}
 {% endif %}
 {% endblock %}

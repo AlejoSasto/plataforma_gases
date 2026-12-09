@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.shared.copy import LOGIN_CLAIM
 
 pytestmark = [pytest.mark.e2e, pytest.mark.plan20]
 SNAP = Path(__file__).resolve().parent / "__snapshots__" / "ingresar.html.txt"
@@ -16,7 +17,7 @@ SNAP = Path(__file__).resolve().parent / "__snapshots__" / "ingresar.html.txt"
 def test_ingresar_visual_baseline() -> None:
     html = TestClient(app).get("/ingresar").text
     SNAP.parent.mkdir(parents=True, exist_ok=True)
-    marker = "Saber a tiempo qué está pasando con los gases en la mina."
+    marker = LOGIN_CLAIM
     assert marker in html
     if not SNAP.exists():
         SNAP.write_text(marker, encoding="utf-8")

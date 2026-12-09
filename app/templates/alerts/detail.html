@@ -1,55 +1,90 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header, status_badge, explain_block, action_block, chart %}
-{% block page_title %}Aviso{% endblock %}
+{% from "components/macros.html" import page_header, status_badge, explain_block, action_block, chart, icon, breadcrumbs, button %}
+{% block page_title %}{{ alert.title }}{% endblock %}
+{% block breadcrumbs %}{{ breadcrumbs([(copy.NAV.avisos, "/avisos"), (alert.title, "")]) }}{% endblock %}
 {% block content %}
-{{ page_header(alert.title, alert.headline) }}
-<div class="row-flex" style="margin-bottom: var(--space-4)">
-  {{ status_badge(alert.status_key) }}
-  <span class="muted">{{ alert.status_ui }} · {{ alert.created_at }}</span>
+{{ page_header(alert.title, purpose=alert.headline, help_slug="avisos") }}
+<div class="d-flex flex-wrap align-items-center gap-3 mb-4">
+  {{ status_badge(alert.status_key, size="lg") }}
+  <span class="text-body-secondary">{{ alert.created_at }}</span>
 </div>
 
-{% if chart_payload %}
-<h2>Ahora y lo que viene</h2>
-{{ chart("now", data_json=chart_payload) }}
-{% endif %}
-
-<div class="layout-2" style="margin-top: var(--space-5)">
-  <div class="card stack">
-    <p class="num">{{ alert.now }} · {{ alert.expected }} · {{ alert.limit }}</p>
-    {{ explain_block(alert.why) }}
-    {{ action_block(alert.action) }}
-    {% if can_resolve and alert.status != 'resuelta' %}
-    <div class="row-flex">
-      {% if alert.status == 'abierta' %}
-      <button class="btn" type="button" data-ack="{{ alert.id }}">{{ copy.ACK }}</button>
-      {% endif %}
-      <button class="btn btn-ghost" type="button" id="open-resolve">{{ copy.RESOLVE }}</button>
-    </div>
-    <dialog id="resolve-dialog">
-      <h2>{{ copy.RESOLVE }}</h2>
-      <label for="resolve-note">Nota</label>
-      <textarea id="resolve-note" rows="3"></textarea>
-      <div class="row-flex" style="margin-top:12px">
-        <button class="btn btn-ghost" type="button" id="cancel-resolve">Cancelar</button>
-        <button class="btn" type="button" data-resolve="{{ alert.id }}">{{ copy.RESOLVE }}</button>
+<div class="row g-4">
+  <div class="col-12 col-lg-8">
+    <section class="card card-vigia border-0 shadow-sm action-first action-first--{{ alert.status_key }}">
+      <div class="card-body stack">
+        <h2 class="h4">{{ copy.WHAT_TO_DO }}</h2>
+        {{ action_block(alert.action_text, alert.status_key) }}
+        {% if can_resolve and alert.status != 'resuelta' %}
+        {% set is_evacuar = alert.status_key == 'evacuar' %}
+        <div class="d-flex flex-wrap gap-2">
+          {% if alert.status == 'abierta' %}
+          {{ button(copy.ACK, "secondary", size="lg", attrs={"data-ack": alert.id}) }}
+          {% endif %}
+          {{ button(copy.RESOLVE, "critical" if is_evacuar else "primary", size="lg", attrs={"data-bs-toggle": "modal", "data-bs-target": "#resolve-modal"}) }}
+        </div>
+        <div class="modal fade" id="resolve-modal" tabindex="-1" aria-labelledby="resolve-modal-title" aria-hidden="true">
+          <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+              <div class="modal-header">
+                <h2 class="modal-title h5" id="resolve-modal-title">{{ copy.CONFIRM.resolve_title }}</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ copy.ACTIONS.close }}"></button>
+              </div>
+              <div class="modal-body">
+                <p>{{ copy.CONFIRM.resolve_evacuar_text.format(zona=alert.site_name or alert.sensor_code or "") if is_evacuar else copy.CONFIRM.resolve_text }}</p>
+                <label class="form-label" for="resolve-note">{{ copy.CONFIRM.note_label }}</label>
+                <textarea class="form-control" id="resolve-note" rows="3" aria-describedby="resolve-note-help"{% if is_evacuar %} required{% endif %}></textarea>
+                <div class="form-text" id="resolve-note-help">{{ copy.CONFIRM.note_help }}</div>
+              </div>
+              <div class="modal-footer">
+                <button type="button" class="btn btn-light border" data-bs-dismiss="modal" data-modal-safe>{{ copy.ACTIONS.cancel }}</button>
+                {{ button(copy.RESOLVE, "critical" if is_evacuar else "primary", attrs={"data-resolve": alert.id, "data-requires-note": "true" if is_evacuar else "false"}) }}
+              </div>
+            </div>
+          </div>
+        </div>
+        {% endif %}
+        <dl class="readings-row">
+          <div><dt>{{ copy.NOW_LABEL }}</dt><dd>{{ alert.now_txt }}</dd></div>
+          <div><dt>{{ copy.NEXT_LABEL }}</dt><dd>{{ alert.expected_txt }}</dd></div>
+          <div><dt>{{ copy.LIMIT_LABEL }}</dt><dd>{{ alert.limit_txt }}</dd></div>
+        </dl>
+        {% if chart_payload %}
+        <h2 class="h5">{{ copy.ahead_minutes(12) }}</h2>
+        {{ chart("now", data_json=chart_payload) }}
+        {% endif %}
+        {{ explain_block(alert.why_text) }}
       </div>
-    </dialog>
-    {% endif %}
+    </section>
   </div>
-  <div class="card">
-    <h2>Línea de tiempo</h2>
-    <ul class="timeline">
-      <li>Creado · {{ alert.created_at }}</li>
-      {% if alert.acknowledged_at %}<li>Visto por {{ alert.acknowledged_name or "alguien del equipo" }} · {{ alert.acknowledged_at }}</li>{% endif %}
-      {% if alert.resolved_at %}<li>Cerrado · {{ alert.resolved_at }}{% if alert.resolution_note %} · {{ alert.resolution_note }}{% endif %}</li>{% endif %}
-    </ul>
-    {% if alert.source_file and ('analista' in roles or 'auditor' in roles or 'admin' in roles) %}
-    <h2>De dónde sale este aviso</h2>
-    <p>Archivo de origen: {{ alert.source_file }}</p>
-    {% endif %}
+  <div class="col-12 col-lg-4">
+    <section class="card card-vigia border-0 shadow-sm">
+      <div class="card-body">
+        <h2 class="h5">{{ copy.ALERT_DETAIL.timeline }}</h2>
+        <ul class="timeline">
+          <li>{{ copy.ALERT_DETAIL.created }} · {{ alert.created_at }}</li>
+          {% if alert.acknowledged_at %}<li>{{ copy.ALERT_DETAIL.seen_by.format(nombre=alert.acknowledged_name or copy.ALERT_DETAIL.someone) }} · {{ alert.acknowledged_at }}</li>{% endif %}
+          {% if alert.resolved_at %}<li>{{ copy.ALERT_DETAIL.closed }} · {{ alert.resolved_at }}{% if alert.resolution_note %} · {{ alert.resolution_note }}{% endif %}</li>{% endif %}
+        </ul>
+        {% if alert.source_file and ('analista' in roles or 'auditor' in roles or 'admin' in roles) %}
+        <div class="accordion mt-3" id="alert-source">
+          <div class="accordion-item">
+            <h2 class="accordion-header">
+              <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#alert-source-body" aria-expanded="false">
+                {{ copy.ALERT_DETAIL.source_accordion }}
+              </button>
+            </h2>
+            <div id="alert-source-body" class="accordion-collapse collapse" data-bs-parent="#alert-source">
+              <div class="accordion-body">
+                <p class="mb-0">{{ copy.ALERT_DETAIL.source.format(archivo=alert.source_file) }}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    </section>
   </div>
 </div>
-{% endblock %}
-{% block scripts %}
-<script src="/static/js/pages/alerts-detail.js"></script>
+<p class="support-note text-body-secondary mt-4">{{ copy.SUPPORT_NOTE }}</p>
 {% endblock %}

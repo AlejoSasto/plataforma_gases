@@ -15,7 +15,7 @@
 | Runtime | Python 3.11+ |
 | Base de datos | `proyecto_gases` (Compose: host `5433`); tests: `proyecto_gases_test` |
 | Alembic head | `e3f4a5b6c7d8` |
-| Actualizado | 2026-11-08 (Plan 26: asistente con herramientas; proveedor apagado por defecto) |
+| Actualizado | 2026-12-09 (Plan 27 v2: Bootstrap + paleta Páramo + IBM Plex) |
 
 ### Índice rápido
 
@@ -79,6 +79,7 @@ No es un microservicio. El asistente de Preguntar (Plan 26) es opcional y viene 
 | **23** Auditoría / ajustes tesis | científico + UI | 🔄 F7 parcialmente ✅ (`reference_time`, E2E charts); faltan F5→F1→F2→F3→F8→F4/F6 |
 | **25** Plataforma con datos reales | equipos, decreto, benchmark | 🔄 F0–F7 y F6 en código; F10 E2E de gráficas bloqueado por Playwright |
 | **26** Asistente conversacional | Preguntar | 🔄 Herramientas, manual, PDF y suite en verde. Gemini y capturas reales pendientes |
+| **27** Rediseño UX v2 | OE4 interfaz | 🔄 Bootstrap 5.3 + tema Páramo + IBM Plex + BI icons + motion/3D. Barrido F1–F5/F7–F9 avanzado. Faltan axe completo, barrido e2e por rol, SUS y el resto del inventario de 26 vistas |
 | 09 Despliegue GCP | F8 | ⬜ edge-first pendiente |
 | 10 Hardening (resto) | F9 | ⬜ k6, pip-audit, HSTS prod, backups |
 
@@ -95,7 +96,7 @@ Mapa y orden con compuertas: [`00_INDICE_Y_ROADMAP.md`](00_INDICE_Y_ROADMAP.md).
 | ORM / migraciones | SQLAlchemy 2, Alembic | Head: `c1d2e3f4a5b6`. Nunca `create_all` |
 | DB | PostgreSQL 15 | Host `5433` → `5432`; DEV `proyecto_gases`, TEST `proyecto_gases_test` |
 | Auth | JWT + bcrypt + CSRF ASGI | Cookies HttpOnly; form POST `/ingresar` + JSON `/auth/login` |
-| Frontend | Jinja2 + **Archivo** (UI) + **IBM Plex Mono** (solo Laboratorio) + ECharts 5 + Lucide sprite + htmx | **Sin CDN**; recursos en `app/static/` |
+| Frontend | Jinja2 + **Bootstrap 5.3.9** (local) + tema `vigia-bootstrap.css` + **IBM Plex Sans / Condensed / Mono** + Bootstrap Icons + ECharts 5 + Three.js (corte mina) + htmx | **Sin CDN**; vendor en `app/static/vendor/` |
 | Estilos | `tokens.css` (fuente Vigía) + `base` / `layout` / `components` | Color fuerte solo para estado de gases |
 | Marca / mockups | `mockups/vigia-design-kit/`, `app/static/img/*.svg`, `app/static/brand/` | Planes 21–22 |
 | ETL | pandas, openpyxl | Inbox + upload API + scripts CSV |
@@ -763,21 +764,23 @@ Fuente de verdad visual: [`21_SISTEMA_DE_DISENO_VIGIA.md`](21_SISTEMA_DE_DISENO_
 | Elemento | Valor |
 |----------|--------|
 | Marca | **Vigía** · «Gases en la mina» |
-| Fondo | Polvo de roca `#EEF0EF` |
-| Texto | Antracita `#1A1E24` |
-| Acción | Aire fresco `#1C5A8E` (nunca verde/ámbar/rojo de estado en botones) |
-| Tipografía UI | **Archivo** (local, `font-stretch` 88 % en títulos) |
+| Fondo | Niebla `#F4F6F8`, superficies blancas |
+| Texto | Carbón `#14191F` |
+| Acción | Cobalto `#2B45B0` |
+| Tipografía UI | **IBM Plex Sans**; títulos y cifras en **IBM Plex Sans Condensed**; Laboratorio en **IBM Plex Mono** |
+| Paleta | «Páramo»: acento agua `#0E5A6B`; estados de gas sin cambio de lógica |
+| Componentes | Bootstrap 5.3 tematizado; toasts/modales; `PG.action` / `PG.toast` |
 | Tipografía técnica | **IBM Plex Mono** solo Laboratorio / Calidad |
-| Estados | Normal / Vigilar / Actuar ya / Evacuar / Sin datos — color + ícono sprite + palabra |
-| Sala | `data-theme="sala"`, escala ×1,35 |
+| Estados | Normal / Vigilar / Actuar ya / Evacuar / Sin datos — color + ícono propio + palabra |
+| Sala | `data-theme="sala"`, escala ×1,35. Modo noche: `data-theme="noche"` sin agrandar la letra |
 | Recursos | Fuentes, `sprite.svg`, ECharts, htmx en `app/static/` — **sin CDN** |
-| Ilustraciones | `login-hero.svg`, `vacio-despejado.svg`, `sensor-sin-datos.svg`, `error-galeria.svg`, isotipo |
+| Ilustraciones | `app/templates/illustrations/*.svg` en línea (galería, sensor, errores, bienvenida) |
 
 ### Cascarón
 
-- Riel antracita 232 px (grupos Operación / Seguimiento / Datos / Administración), isotipo + franja de estratos.
-- Topbar 56 px: mina · datos al día · avisos / salir.
-- Contenido máx. 1360 px. Bajo 900 px: barra inferior de 4 ítems.
+- Riel blanco 248 px. Grupos: El turno / Informes / Datos y ajustes / Administración. Ayuda, Mi cuenta y Salir van en el pie para todos los roles. El menú sale de `app/shared/navigation.py`.
+- Topbar 56 px: migas, frescura de datos (al día / con retraso / viejos), Preguntar, avisos y ayuda.
+- Contenido máx. 1360 px. Tableta (640–1099 px): riel de íconos. Móvil (&lt; 640 px): barra inferior Hoy, Avisos, Zonas, Más.
 - Macros: `templates/components/macros.html`. Gráficos solo `app/static/js/charts.js` (renderer SVG).
 - Textos operativos: `app/shared/copy.py`. Laboratorio = única zona con jerga técnica.
 
@@ -807,11 +810,11 @@ Fuente de verdad visual: [`21_SISTEMA_DE_DISENO_VIGIA.md`](21_SISTEMA_DE_DISENO_
 
 ```
 [Isotipo] Vigía — Gases en la mina
-Operación:     Hoy · Avisos · Zonas · Historial
-Seguimiento:   Informes · Confiabilidad · Resumen
-Datos:         Cargar · Calidad · Ajustes · Laboratorio (Técnico)
-Administración: Equipo · Pantallas · Contactos · Bitácora
-[Pie] avatar + Mi cuenta
+El turno:           Hoy · Avisos · Zonas y sensores · Historial
+Informes:           Informes · Resumen para gerencia · Qué tan bien avisa Vigía
+Datos y ajustes:    Cargar datos · Calidad · Límites de seguridad · Laboratorio (Técnico)
+Administración:     Personas · Contactos de emergencia · Pantallas de sala · Registro de actividad
+[Pie] Ayuda · Mi cuenta · Salir
 ```
 
 Ítems filtrados por permisos (`dashboard/nav` / plantilla `base.html`).
@@ -900,7 +903,7 @@ Login DEV: el de `SUPERADMIN_*` tras `create_superadmin.py` (§7). No usar `@exa
 1. **No saltar compuertas del paquete 14–22** (G0 en Plan 15). Planes 09/10 al edge-first; no reabrir 04/05/12/13 salvo para retirarlos.
 2. **Migraciones solo con Alembic.**
 3. **Módulos nuevos** siguen `models/schemas/repository/service/router`.
-4. **UI Vigía:** solo variables de `tokens.css`; sin CDN; sin Bootstrap/Chart.js/Inter; color de estado solo para gases. Reglas `.cursor/rules/vigia-*.mdc`.
+4. **UI Vigía:** solo variables de `tokens.css` (mapeadas a `--bs-*`); Bootstrap 5.3 y Bootstrap Icons solo desde `/static/vendor/`; sin CDN/jQuery/Chart.js; color de estado solo para gases. Reglas `.cursor/rules/vigia-*.mdc`.
 5. **Secretos** solo por env / Secret Manager.
 6. **Este archivo** se actualiza cuando cambie arquitectura, datos, modelo, rutas, tests o UX de forma material.
 7. Planes `01`–`13` son bitácora histórica; ante conflicto, **priorizar el código** y este contexto.

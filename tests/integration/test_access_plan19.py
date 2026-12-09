@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.main import app
 from app.modules.sensors_ingestion.models import Sensor, Site
 from app.modules.users.models import RefreshToken, User, UserSiteScope
-from app.shared.copy import LOGIN_BAD, LOGIN_LOCKED
+from app.shared.copy import LOGIN_BAD, LOGIN_CLAIM, LOGIN_LOCKED
 
 
 def _login(client: TestClient, email: str, password: str, **extra):
@@ -23,7 +23,7 @@ def _login(client: TestClient, email: str, password: str, **extra):
 def test_login_page_two_columns(client: TestClient) -> None:
     res = client.get("/ingresar")
     assert res.status_code == 200
-    assert "Saber a tiempo qué está pasando con los gases en la mina." in res.text
+    assert LOGIN_CLAIM in res.text
     assert "Mantener la sesión durante mi turno" in res.text
     assert "¿Olvidaste tu contraseña?" in res.text
     assert "csrf_token" in res.cookies or "csrf_token" in client.cookies

@@ -1,42 +1,65 @@
-{% from "components/macros.html" import status_banner, zone_card, alert_card, empty_state, chart %}
-{{ status_banner(banner, banner_level) }}
-<p class="help">{{ copy.ahead_minutes(horizon) }}</p>
-{% if assistant_on() %}
-<p><button type="button" class="btn" data-ask-open>{{ copy.ASK }}</button></p>
-{% endif %}
+{% from "components/macros.html" import status_banner, zone_card, alert_list, empty_state, status_legend, mine3d, first_steps, button %}
+{{ status_banner(banner_summary, banner_level, banner, clock, data_fresh.label if data_fresh else "") }}
 
-<div class="home-grid">
-  <div class="stack">
-    {% if not cards %}
-      {{ empty_state("circle-dashed", copy.EMPTY_SENSORS_TITLE, copy.EMPTY_SENSORS_TEXT, "/datos/cargar" if can_manage_sensors else "", copy.NAV.cargar if can_manage_sensors else "") }}
-    {% else %}
-      <div class="zone-grid">
-        {% for c in cards %}
-          {{ zone_card(c) }}
-        {% endfor %}
-      </div>
-    {% endif %}
-    <div style="margin-top: var(--space-5)">
-      <h2>Ahora y lo que viene</h2>
-      {% if chart_payload and chart_payload.get('data_until_label') %}
-      <p class="help">Datos hasta el {{ chart_payload.data_until_label }}</p>
-      {% endif %}
-      {% if chart_payload %}
-        {{ chart("now", data_json=chart_payload) }}
-      {% else %}
-        <p class="muted">{{ copy.NO_MODEL }}</p>
+<div class="container-fluid px-0">
+  <div class="row g-4">
+    <div class="col-12 order-1 order-xl-2 col-xl-4">
+      <section class="card card-vigia border-0 shadow-sm h-100">
+        <div class="card-header bg-transparent border-0 d-flex align-items-center justify-content-between">
+          <h2 class="h5 mb-0">{{ copy.OPEN_ALERTS }}{% if open_alerts_count %} ({{ open_alerts_count }}){% endif %}</h2>
+        </div>
+        {% if alerts %}
+          {{ alert_list(alerts[:3], can_resolve) }}
+          <div class="card-body pt-0">{{ button(copy.see_all_alerts(open_alerts_count), "link", href="/avisos") }}</div>
+        {% else %}
+          <div class="card-body">
+            {{ empty_state("st_normal", copy.EMPTY.hoy_avisos_title, copy.EMPTY.hoy_avisos_text, tone="normal", compact=true) }}
+          </div>
+        {% endif %}
+      </section>
+      {% if turno %}
+      <section class="card card-vigia border-0 shadow-sm mt-4">
+        <div class="card-body">
+          <h2 class="h5">{{ copy.YOUR_SHIFT }}</h2>
+          <p class="mb-1">{{ turno.summary }}</p>
+          <p class="text-body-secondary mb-0">{{ turno.wait_phrase }}</p>
+        </div>
+      </section>
       {% endif %}
     </div>
+
+    <div class="col-12 order-2 order-xl-1 col-xl-8">
+      <div class="row g-4">
+        {% if setup_steps %}
+        <div class="col-12">{{ first_steps(setup_steps) }}</div>
+        {% endif %}
+        <div class="col-12">
+          <section class="card card-vigia border-0 shadow-sm">
+            <div class="card-header bg-transparent border-0"><h2 class="h5 mb-0">{{ copy.MINE_NOW }}</h2></div>
+            <div class="card-body">
+              {% if not cards %}
+                {{ empty_state("sin_conexion", copy.EMPTY.hoy_sensores_title, copy.EMPTY.hoy_sensores_text, "/datos/cargar" if can_manage_sensors and not setup_steps else "", copy.NAV.cargar if can_manage_sensors else "", tone="neutral") }}
+              {% elif can_view_mine3d %}
+                {{ mine3d("/dashboard/api/mina3d", cards, zone_target="#hoy-zone-detail") }}
+                {{ status_legend(inline=true) }}
+              {% else %}
+                <div class="mine-list">
+                  {% for c in cards %}
+                    {{ zone_card(c, pick_zone=true) }}
+                  {% endfor %}
+                </div>
+                {{ status_legend(inline=true) }}
+              {% endif %}
+            </div>
+          </section>
+        </div>
+        <div class="col-12">
+          <div id="hoy-zone-detail">
+            {% include "dashboard/_hoy_zone_detail.html" %}
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
-  <aside class="stack">
-    <h2>Avisos abiertos</h2>
-    {% if alerts %}
-      {% for a in alerts %}
-        {{ alert_card(a, can_resolve) }}
-      {% endfor %}
-      <a href="/avisos">Ver todos</a>
-    {% else %}
-      {{ empty_state("circle-check", copy.EMPTY_ALERTS_TITLE, copy.EMPTY_ALERTS_TEXT) }}
-    {% endif %}
-  </aside>
 </div>
+<p class="support-note text-body-secondary mt-4 mb-0">{{ copy.SUPPORT_NOTE }}</p>

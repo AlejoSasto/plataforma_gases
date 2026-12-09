@@ -1,12 +1,6 @@
 {% extends "base.html" %}
-{% block title %}Sin acceso{% endblock %}
-{% block body %}
-<div class="login-wrap">
-  <div class="card" style="max-width:420px">
-    <img class="empty-figure" src="/static/img/error-galeria.svg" alt="">
-    <h1>No puedes entrar aquí</h1>
-    <p>{{ message or "Tu rol no incluye esta pantalla." }}</p>
-    <a class="btn" href="/">{{ copy.BACK_HOME if copy else "Volver al inicio" }}</a>
-  </div>
-</div>
-{% endblock %}
+{% from "errors/_page.html" import error_page %}
+{% block title %}{{ copy.ERRORS.forbidden_title }}{% endblock %}
+{% set page %}{{ error_page("shield-lock", copy.ERRORS.forbidden_title, copy.ERRORS.forbidden_text, copy.ERRORS.forbidden_action, "/") }}{% endset %}
+{% block content %}{{ page }}{% endblock %}
+{% block body %}<main class="container py-5" id="contenido">{{ page }}</main>{% endblock %}

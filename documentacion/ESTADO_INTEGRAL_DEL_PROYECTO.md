@@ -7,7 +7,7 @@ Documento de lectura única. Reúne alcance, cumplimiento, limitaciones, arquite
 | Sistema | Vigía · Gases en la mina |
 | Nombre formal | Plataforma de monitoreo y predicción de gases |
 | Caso | Mina subterránea de carbón en Colombia. Umbrales de referencia: Decreto 1886 de 2015 |
-| Fecha de esta síntesis | 2026-11-20 |
+| Fecha de esta síntesis | 2026-12-09 |
 | Qué es | Un inventario escrito a partir de archivos del repositorio. No sustituye una consulta en vivo a PostgreSQL ni a MLflow |
 | Qué no es | El marco teórico que todavía no está escrito en el repositorio, el volcado de las celdas de los notebooks, ni una consulta en vivo a la base. El diccionario de columnas, las herramientas del asistente, la regla de decisión, el manual y la especificación de los diagramas sí están en este archivo, desde la sección 17 |
 
@@ -281,7 +281,7 @@ Vigía lee archivos de campo. Puede consultar a Gemini solo si el proveedor est�
 | PostgreSQL 15 | 5433 → 5432 | Base `proyecto_gases`. Pruebas: `proyecto_gases_test` |
 | MLflow | 5000 | Seguimiento. `mlruns/` es local |
 
-El navegador solo habla con FastAPI. Recursos de interfaz en `app/static/`: Archivo, IBM Plex Mono solo en Laboratorio y Calidad, ECharts 5, htmx, sprite Lucide. Sin CDN.
+El navegador solo habla con FastAPI. Recursos de interfaz en `app/static/`: Bootstrap 5.3.9 local + tema Páramo, IBM Plex Sans/Condensed/Mono, Bootstrap Icons, ECharts 5, Three.js (corte de mina), htmx. Sin CDN.
 
 ### 7.3 Módulos
 
@@ -440,6 +440,8 @@ APIs de trabajo, además de la interfaz: `/auth/*`, `/api/users`, `/api/roles`, 
 Marca: Vigía. Los strings de UI salen solo de `app/shared/copy.py`. El estado interno `{normal, vigilar, actuar, evacuar, sin_datos}` se renderiza como {Normal, Vigilar, Actuar ya, Evacuar, Sin datos} con ícono y token `--st-*`. Esos tokens no se usan en botones.
 
 `FORBIDDEN_TERMS` bloquea en HTML operativo: modelo, algoritmo, predicción, probabilidad, cuantil, recall, precisión, F1, RMSE, MAE, MASE, ETL, LSTM, TFT y el resto de la tupla. `/laboratorio/*` y `/datos/calidad` quedan fuera de esa regla y muestran el banner de área técnica. Formato numérico es-CO, timezone `America/Bogota`.
+
+Plan 27 v2 (9 de diciembre de 2026): Bootstrap 5.3 + `vigia-bootstrap.css`, paleta «Páramo» (`#0E5A6B`), IBM Plex, Bootstrap Icons, motion/3D, `PG.action`/`PG.toast`, barrido de fallos F1–F5 (zonas vs sensores, delegación de avisos, errores de API, `theme-init.js`). Pantallas clave (Hoy, ingresar, ficha de aviso, informes, laboratorio unificado, turno mínimo) avanzadas. Planes en `docs/planes-ux/` (índice v2). Pendiente: axe e2e completo, `test_barrido_rutas.py` por rol, SUS, inventario restante de vistas y limpieza de `style=` / planes v1 obsoletos.
 
 `/sala` es la misma proyección que `/` (fragmento Hoy) a escala de kiosco. No escribe estado ni avisos.
 

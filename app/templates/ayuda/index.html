@@ -1,26 +1,34 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header %}
+{% from "components/macros.html" import page_header, button, empty_state, icon %}
 {% block page_title %}{{ copy.NAV.ayuda }}{% endblock %}
 {% block content %}
-{{ page_header(copy.NAV.ayuda, "Cómo usar Vigía, en frases cortas.") }}
-<form method="get" class="row-flex">
-  <input name="q" value="{{ query }}" placeholder="Buscar en el manual" aria-label="Buscar en el manual">
-  <button class="btn" type="submit">Buscar</button>
+{% set actions %}{{ button(copy.TOUR.again, "secondary", icon_name="hoy", attrs={"data-tour-replay": ""}) }}{% endset %}
+{{ page_header(copy.NAV.ayuda, purpose=copy.PAGE_PURPOSE.ayuda, actions=actions) }}
+<form method="get" class="d-flex flex-wrap gap-2 mb-4" role="search">
+  <label class="visually-hidden" for="help-q">{{ copy.HELP.search_label }}</label>
+  <input class="form-control w-auto flex-grow-1" id="help-q" name="q" value="{{ query or '' }}" placeholder="{{ copy.HELP.search_label }}">
+  {{ button(copy.HELP.search_button, "neutral", icon_name="buscar", type="submit") }}
 </form>
 {% if hits %}
-<div class="card">
-  <ul>
+<section class="card card-vigia border-0 shadow-sm mb-4">
+  <div class="list-group list-group-flush">
     {% for hit in hits %}
-    <li><a href="{{ hit.url }}">{{ hit.titulo }}</a><p>{{ hit.texto }}</p></li>
+    <a class="list-group-item list-group-item-action" href="{{ hit.url }}"><strong>{{ hit.titulo }}</strong><p class="mb-0 text-body-secondary">{{ hit.texto }}</p></a>
     {% endfor %}
-  </ul>
-</div>
+  </div>
+</section>
+{% elif query %}
+{{ empty_state("buscar", copy.EMPTY.ayuda_q_title.format(q=query), copy.EMPTY.ayuda_text, "/ayuda", copy.EMPTY.ayuda_action, tone="neutral") }}
 {% endif %}
-<ul class="stack">
-  {% for page in pages %}
-  <li><a href="/ayuda/{{ page.slug }}">{{ page.title }}</a></li>
-  {% else %}
-  <li class="muted">Todavía no hay páginas para tu rol.</li>
-  {% endfor %}
-</ul>
+<section class="card card-vigia border-0 shadow-sm">
+  <div class="card-header bg-transparent border-0"><h2>{{ copy.HELP.guides }}</h2></div>
+  <div class="list-group list-group-flush">
+    {% for page in pages %}
+    <a class="list-group-item list-group-item-action d-flex align-items-center justify-content-between" href="/ayuda/{{ page.slug }}"><span>{{ page.title }}</span>{{ icon("abrir", 16) }}</a>
+    {% else %}
+    <p class="list-group-item text-body-secondary mb-0">{{ copy.HELP.no_pages }}</p>
+    {% endfor %}
+  </div>
+</section>
+<p class="text-body-secondary mt-4 mb-0">{{ copy.SUPPORT_NOTE }}</p>
 {% endblock %}

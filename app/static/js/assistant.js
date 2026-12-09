@@ -71,7 +71,7 @@
         node.appendChild(table);
       } else if (block.type === "report") {
         var link = document.createElement("a");
-        link.className = "btn";
+        link.className = "btn btn-light border btn-sm";
         link.href = block.download_url;
         link.textContent = block.title || "Descargar informe";
         node.appendChild(link);
@@ -100,11 +100,11 @@
     var bar = document.createElement("p");
     var yes = document.createElement("button");
     yes.type = "button";
-    yes.className = "btn";
+    yes.className = "btn btn-light border btn-sm";
     yes.textContent = "Sí";
     var no = document.createElement("button");
     no.type = "button";
-    no.className = "btn";
+    no.className = "btn btn-light border btn-sm";
     no.textContent = "No";
     bar.appendChild(document.createTextNode("¿Te sirvió? "));
     bar.appendChild(yes);
@@ -133,7 +133,7 @@
       (data.items || []).forEach(function (item) {
         var btn = document.createElement("button");
         btn.type = "button";
-        btn.className = "btn";
+        btn.className = "btn btn-light border btn-sm";
         btn.textContent = item;
         btn.addEventListener("click", function () {
           input.value = item;

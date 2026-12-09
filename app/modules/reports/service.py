@@ -18,6 +18,7 @@ from app.modules.stakeholders.models import StakeholderUser
 from app.modules.stakeholders.service import alert_ids_visible_to_user
 from app.modules.users.models import User
 from app.shared.exceptions import NotFoundError, PermissionDeniedError, ValidationError
+from app.shared.present import reliability_snapshot
 
 REPORT_TYPES = {"alertas_periodo", "desempeno_modelo", "resumen_ejecutivo", "confiabilidad"}
 
@@ -216,6 +217,52 @@ def create_confiabilidad_report(db: Session, user: User) -> dict[str, Any]:
     return _to_response(row)
 
 
+def preview_period(db: Session, user: User, tipo: str, desde: str, hasta: str) -> dict[str, Any]:
+    """Cifras para la vista previa de informes (sin generar archivo)."""
+    from datetime import date as date_cls
+
+    from app.shared import copy
+
+    if tipo == "confiabilidad":
+        snap = reliability_snapshot(db)
+        total = int(snap.get("total") or 0)
+        return {
+            "empty": total <= 0,
+            "kpis": [
+                (copy.PDF_SAMPLE, str(total)),
+                (copy.PDF_ON_TIME, str(snap.get("timely") or 0)),
+                (copy.PDF_MISSED, str(snap.get("missed") or 0)),
+            ],
+            "message": "" if total else copy.ERRORS["report_empty_text"],
+        }
+    if not desde or not hasta:
+        return {"empty": True, "kpis": [], "message": copy.ERRORS["report_empty_text"]}
+    try:
+        start = date_cls.fromisoformat(desde)
+        end = date_cls.fromisoformat(hasta)
+    except ValueError:
+        return {"empty": True, "kpis": [], "message": copy.ERRORS["report_empty_text"]}
+    if end < start:
+        return {"empty": True, "kpis": [], "message": copy.ERRORS["form_date_range"].format(desde=desde)}
+    visible = _visible_for_user(db, user)
+    alerts = gen._query_alerts(db, _date_to_dt(start), _date_to_dt(end, end=True), visible_ids=visible)  # noqa: SLF001
+    empty = not alerts
+    avg = gen._avg_resolution_hours(alerts)  # noqa: SLF001
+    kpis = [
+        (copy.PDF_TOTAL, str(len(alerts))),
+        (
+            copy.PDF_CLOSE_TIME,
+            copy.PDF_HOURS.format(n=copy.number_es(avg, 1)) if avg is not None else copy.PDF_NO_CLOSE,
+        ),
+        (copy.PDF_BY_ZONE, str(len({a.sensor_id for a in alerts}))),
+    ]
+    return {
+        "empty": empty,
+        "kpis": kpis,
+        "message": copy.ERRORS["report_empty_text"] if empty else "",
+    }
+
+
 def list_reports(
     db: Session,
     user: User,
@@ -244,7 +291,7 @@ def get_report_for_download(db: Session, user: User, report_id: int) -> tuple[Re
         raise PermissionDeniedError("No puedes descargar este reporte")
     path = Path(row.file_path)
     if not path.is_file():
-        raise NotFoundError("Archivo de reporte no encontrado en disco")
+        raise NotFoundError("No está el informe en disco")
     record_audit(
         db,
         action="report.download",

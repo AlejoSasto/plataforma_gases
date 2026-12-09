@@ -17,22 +17,24 @@ from reportlab.lib.units import cm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from app.shared import copy
+from app.shared.design_tokens import BRAND_REPORT, CHART, LIGHT, STATUS
 
-INK = colors.HexColor("#1A1E24")
-ACCENT = colors.HexColor("#1C5A8E")
-MUTED = colors.HexColor("#4A525E")
-LINE_COLOR = colors.HexColor("#DCE0E3")
-HEADER_BG = colors.HexColor("#E5EEF6")
-SOFT = colors.HexColor("#F5F6F6")
-EYE = colors.HexColor("#7FB2E5")
 
-STATUS_COLOR = {
-    "normal": colors.HexColor("#1F8A5B"),
-    "vigilar": colors.HexColor("#B97E00"),
-    "actuar": colors.HexColor("#D2581A"),
-    "evacuar": colors.HexColor("#C1262E"),
-    "sin_datos": colors.HexColor("#7D8590"),
-}
+def _paint(value: str):
+    return colors.HexColor(value)
+
+INK = _paint(LIGHT["text"])
+ACCENT = _paint(LIGHT["accent"])
+MUTED = _paint(LIGHT["text-2"])
+LINE_COLOR = _paint(LIGHT["border"])
+HEADER_BG = _paint(LIGHT["surface-2"])
+SOFT = _paint(LIGHT["surface-2"])
+EYE = _paint(CHART["neutral-2"])
+BRAND_WATER = _paint(BRAND_REPORT["water"])
+
+STATUS_COLOR = {key: _paint(item["solid"]) for key, item in STATUS.items()}
+STATUS_SOFT = {key: _paint(item["soft"]) for key, item in STATUS.items()}
+STATUS_INK = {key: _paint(item["text"]) for key, item in STATUS.items()}
 
 _WORD_KEY = {copy.status_word(key): key for key in STATUS_COLOR}
 _PLAIN = str.maketrans(
@@ -75,11 +77,44 @@ def state_word(value: object) -> str:
     return _STATE.get(raw.casefold(), raw or "—")
 
 
+FONT = "Helvetica"
+FONT_BOLD = "Helvetica-Bold"
+
+
+def _register_fonts() -> None:
+    """Respaldo Helvetica si el TTF no se puede registrar."""
+    global FONT, FONT_BOLD
+    from pathlib import Path
+
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+
+    root = Path(__file__).resolve().parents[2] / "static" / "fonts" / "ttf"
+    try:
+        regular = root / "IBMPlexSans-Regular.ttf"
+        bold = root / "IBMPlexSans-SemiBold.ttf"
+        display = root / "IBMPlexSansCondensed-SemiBold.ttf"
+        if regular.exists():
+            pdfmetrics.registerFont(TTFont("PlexSans", str(regular)))
+            FONT = "PlexSans"
+        if bold.exists():
+            pdfmetrics.registerFont(TTFont("PlexSans-SemiBold", str(bold)))
+            FONT_BOLD = "PlexSans-SemiBold"
+        elif display.exists():
+            pdfmetrics.registerFont(TTFont("PlexSansCondensed-SemiBold", str(display)))
+            FONT_BOLD = "PlexSansCondensed-SemiBold"
+    except Exception:
+        return
+
+
+_register_fonts()
+
+
 def styles() -> dict[str, ParagraphStyle]:
     return {
         "title": ParagraphStyle(
             "VigiaTitle",
-            fontName="Helvetica-Bold",
+            fontName=FONT_BOLD,
             fontSize=18,
             leading=22,
             textColor=INK,
@@ -87,7 +122,7 @@ def styles() -> dict[str, ParagraphStyle]:
         ),
         "h2": ParagraphStyle(
             "VigiaH2",
-            fontName="Helvetica-Bold",
+            fontName=FONT_BOLD,
             fontSize=12,
             leading=15,
             textColor=ACCENT,
@@ -96,21 +131,21 @@ def styles() -> dict[str, ParagraphStyle]:
         ),
         "body": ParagraphStyle(
             "VigiaBody",
-            fontName="Helvetica",
+            fontName=FONT,
             fontSize=10,
             leading=14,
             textColor=INK,
         ),
         "muted": ParagraphStyle(
             "VigiaMuted",
-            fontName="Helvetica",
+            fontName=FONT,
             fontSize=8,
             leading=11,
             textColor=MUTED,
         ),
         "kpi": ParagraphStyle(
             "VigiaKpi",
-            fontName="Helvetica-Bold",
+            fontName=FONT_BOLD,
             fontSize=14,
             leading=18,
             alignment=1,
@@ -118,7 +153,7 @@ def styles() -> dict[str, ParagraphStyle]:
         ),
         "kpi_label": ParagraphStyle(
             "VigiaKpiLabel",
-            fontName="Helvetica",
+            fontName=FONT,
             fontSize=8,
             leading=10,
             alignment=1,
@@ -126,14 +161,14 @@ def styles() -> dict[str, ParagraphStyle]:
         ),
         "cell": ParagraphStyle(
             "VigiaCell",
-            fontName="Helvetica",
+            fontName=FONT,
             fontSize=8,
             leading=10,
             textColor=INK,
         ),
         "head": ParagraphStyle(
             "VigiaHead",
-            fontName="Helvetica-Bold",
+            fontName=FONT_BOLD,
             fontSize=8,
             leading=10,
             textColor=ACCENT,
@@ -143,6 +178,53 @@ def styles() -> dict[str, ParagraphStyle]:
 
 def paragraph(text: object, kind: str = "body") -> Paragraph:
     return Paragraph(escape(plain(text)), styles()[kind])
+
+
+def cover_band(title: str, subtitle: str = "") -> Table:
+    look = styles()
+    rows = [[Paragraph(escape(plain(title)), look["title"])]]
+    if subtitle:
+        rows.append([Paragraph(escape(plain(subtitle)), look["muted"])])
+    table = Table(rows, colWidths=[_content_width()])
+    table.setStyle(
+        TableStyle(
+            [
+                ("LEFTPADDING", (0, 0), (-1, -1), 10),
+                ("LINEBEFORE", (0, 0), (0, -1), 6, BRAND_WATER),
+                ("BACKGROUND", (0, 0), (-1, -1), SOFT),
+                ("BOX", (0, 0), (-1, -1), 0.3, LINE_COLOR),
+            ]
+        )
+    )
+    return table
+
+
+def lead(text: str) -> Paragraph:
+    return paragraph(text, "body")
+
+
+def kpi_row(items: Sequence[tuple[str, str]]) -> Table:
+    return kpis(items)
+
+
+def stacked_bars_by_day(pairs: Sequence[tuple[str, float]], **kwargs: Any) -> Drawing | None:
+    return bars(pairs, **kwargs)
+
+
+def hbar_ranking(pairs: Sequence[tuple[str, float]], **kwargs: Any) -> Drawing | None:
+    return bars(pairs, **kwargs)
+
+
+def level_chip(label: str) -> Paragraph:
+    return paragraph(copy.status_word(copy.status_key(label)))
+
+
+def observations_block(items: Sequence[str]) -> list[Any]:
+    return [paragraph(copy.GLANCE, "h2"), *(paragraph(item) for item in items)]
+
+
+def page_frame(story: list[Any], *, title: str, footer: str) -> bytes:
+    return render(story, title=title, footer=footer)
 
 
 def kpis(items: Sequence[tuple[str, str]]) -> Table:
@@ -179,7 +261,7 @@ def data_table(rows: Sequence[Sequence[Any]], widths: Sequence[float]) -> Table:
     table = Table(painted, colWidths=list(widths), repeatRows=1)
     commands: list[tuple[Any, ...]] = [
         ("BACKGROUND", (0, 0), (-1, 0), HEADER_BG),
-        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("FONTNAME", (0, 0), (-1, 0), FONT_BOLD),
         ("GRID", (0, 0), (-1, -1), 0.3, LINE_COLOR),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 4),
@@ -220,7 +302,7 @@ def bars(
     chart.width = width - 56
     chart.data = [values]
     chart.categoryAxis.categoryNames = labels
-    chart.categoryAxis.labels.fontName = "Helvetica"
+    chart.categoryAxis.labels.fontName = FONT
     chart.categoryAxis.labels.fontSize = 7
     chart.categoryAxis.labels.fillColor = MUTED
     if len(labels) > 4:
@@ -230,7 +312,7 @@ def bars(
     peak = max(values) if values else 0
     chart.valueAxis.valueMin = 0
     chart.valueAxis.valueMax = peak * 1.25 if peak else 1
-    chart.valueAxis.labels.fontName = "Helvetica"
+    chart.valueAxis.labels.fontName = FONT
     chart.valueAxis.labels.fontSize = 7
     chart.valueAxis.labels.fillColor = MUTED
     chart.valueAxis.visibleGrid = 1
@@ -243,7 +325,7 @@ def bars(
     for index, color in enumerate(palette):
         chart.bars[(0, index)].fillColor = color
     if unit:
-        drawing.add(String(42, height - 12, plain(unit), fontName="Helvetica", fontSize=8, fillColor=MUTED))
+        drawing.add(String(42, height - 12, plain(unit), fontName=FONT, fontSize=8, fillColor=MUTED))
     return drawing
 
 
@@ -289,7 +371,7 @@ def series_chart(
     plot.xValueAxis.visibleTicks = 0
     plot.yValueAxis.valueMin = y_min
     plot.yValueAxis.valueMax = y_max
-    plot.yValueAxis.labels.fontName = "Helvetica"
+    plot.yValueAxis.labels.fontName = FONT
     plot.yValueAxis.labels.fontSize = 7
     plot.yValueAxis.labels.fillColor = MUTED
     plot.yValueAxis.visibleGrid = 1
@@ -306,7 +388,7 @@ def series_chart(
         key = _WORD_KEY.get(plain(name), "actuar")
         color = STATUS_COLOR.get(key, ACCENT)
         drawing.add(Line(plot.x, y, plot.x + plot.width, y, strokeColor=color, strokeWidth=0.8))
-        drawing.add(String(plot.x + 4, y + 2, plain(name)[:16], fontName="Helvetica", fontSize=7, fillColor=color))
+        drawing.add(String(plot.x + 4, y + 2, plain(name)[:16], fontName=FONT, fontSize=7, fillColor=color))
     marks = [0, len(clean) // 2, len(clean) - 1]
     seen: set[int] = set()
     for index in marks:
@@ -314,10 +396,10 @@ def series_chart(
             continue
         seen.add(index)
         x = plot.x + plot.width * index / max(len(clean) - 1, 1)
-        drawing.add(String(x - 18, 8, clean[index][0][:10], fontName="Helvetica", fontSize=7, fillColor=MUTED))
+        drawing.add(String(x - 18, 8, clean[index][0][:10], fontName=FONT, fontSize=7, fillColor=MUTED))
     title = caption or unit
     if title:
-        drawing.add(String(46, height - 12, plain(title), fontName="Helvetica", fontSize=8, fillColor=MUTED))
+        drawing.add(String(46, height - 12, plain(title), fontName=FONT, fontSize=8, fillColor=MUTED))
     return drawing
 
 
@@ -359,12 +441,12 @@ def _page(title: str, footer: str):  # type: ignore[no-untyped-def]
         canvas.rect(0, height - 1.15 * cm, width, 1.15 * cm, fill=1, stroke=0)
         _mark(canvas, 1.15 * cm, height - 0.95 * cm, 0.62 * cm)
         canvas.setFillColor(colors.white)
-        canvas.setFont("Helvetica-Bold", 11)
+        canvas.setFont(FONT_BOLD, 11)
         canvas.drawString(2.0 * cm, height - 0.74 * cm, copy.BRAND)
-        canvas.setFont("Helvetica", 8)
+        canvas.setFont(FONT, 8)
         canvas.drawRightString(width - 1.4 * cm, height - 0.74 * cm, title[:48])
         canvas.setFillColor(MUTED)
-        canvas.setFont("Helvetica", 7)
+        canvas.setFont(FONT, 7)
         canvas.drawString(1.6 * cm, 0.7 * cm, footer[:220])
         canvas.drawRightString(width - 1.6 * cm, 0.7 * cm, f"{doc.page}")
         canvas.restoreState()

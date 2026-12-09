@@ -33,6 +33,37 @@ def test_copy_has_no_forbidden_terms() -> None:
         assert forbidden_in(line) == [], line
 
 
+def _flatten(value) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in _flatten(v)]
+    if isinstance(value, (list, tuple)):
+        return [s for v in value for s in _flatten(v)]
+    return []
+
+
+@pytest.mark.plan27
+def test_errors_empty_purpose_tour_and_client_strings_plain() -> None:
+    from app.shared import copy
+
+    bag = _flatten([copy.ERRORS, copy.EMPTY, copy.PAGE_PURPOSE, copy.TOUR, copy.client_strings()])
+    assert bag
+    for line in bag:
+        assert forbidden_in(line) == [], line
+
+
+@pytest.mark.plan27
+def test_client_strings_cover_pg_t_keys() -> None:
+    from app.shared.copy import client_strings
+
+    data = client_strings()
+    for key in ("offline", "generic", "http_401", "http_403", "http_404", "http_500", "fragment", "last_updated"):
+        assert data["errors"][key], key
+    assert data["alerts"]["ack_ok"] and data["alerts"]["resolve_ok"]
+    assert data["busy"]["saving"].endswith("…")
+
+
 @pytest.mark.plan18
 def test_operational_templates_plain_language() -> None:
     hits: list[str] = []

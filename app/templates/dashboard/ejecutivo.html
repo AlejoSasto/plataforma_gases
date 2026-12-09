@@ -10,6 +10,6 @@
   {{ metric_big(kpis.top_site.name if kpis.top_site else "—", "Zona con más avisos", (kpis.top_site.count|string ~ " avisos") if kpis.top_site else "Sin datos") }}
 </div>
 {% if can_reports %}
-<p style="margin-top: var(--space-5)"><a class="btn" href="/informes">Descargar informe</a></p>
+<p class="mt-4"><a class="btn btn-primary" href="/informes">Descargar informe</a></p>
 {% endif %}
 {% endblock %}

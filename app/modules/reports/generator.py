@@ -111,6 +111,7 @@ def _story_avisos(
     avg_h = round(sum(closed) / len(closed), 2) if closed else None
     lead = copy.PDF_AVISOS_COUNT.format(n=len(rows)) if rows else copy.PDF_AVISOS_EMPTY
     story: list[Any] = [
+        theme.paragraph(copy.GLANCE, "h2"),
         theme.paragraph(copy.PDF_AVISOS_TITLE, "title"),
         theme.paragraph(lead),
         theme.paragraph(f"{start.strftime('%d/%m/%Y')} - {end.strftime('%d/%m/%Y')}", "muted"),
@@ -136,8 +137,8 @@ def _story_avisos(
         if zone_chart is not None:
             story.append(zone_chart)
     story.append(theme.paragraph(copy.PDF_DETAIL, "h2"))
-    table = [["Fecha", "Zona", "Equipo", "Nivel", "Estado"]]
-    for row in rows[:500]:
+    table = [list(copy.PDF_COLUMNS)]
+    for row in rows[:200]:
         table.append(
             [
                 row.get("when") or "—",
@@ -442,21 +443,24 @@ def generate_resumen_ejecutivo(
     # Hoja resumen
     ws = wb.active
     ws.title = "Resumen"
-    header_fill = PatternFill("solid", fgColor="0E9F6E")
+    from app.shared.design_tokens import BRAND_REPORT
+
+    header_fill = PatternFill("solid", fgColor=BRAND_REPORT["water"].lstrip("#"))
     header_font = Font(bold=True, color="FFFFFF")
-    ws["A1"] = "Plataforma Gases — Resumen ejecutivo"
-    ws["A1"].font = Font(bold=True, size=14, color="0E9F6E")
-    ws["A2"] = f"Periodo: {start.date().isoformat()} → {end.date().isoformat()}"
-    ws["A3"] = f"Total alertas: {len(alerts)}"
+    ws["A1"] = "Vigía · Resumen para gerencia"
+    ws["A1"].font = Font(bold=True, size=14, color=BRAND_REPORT["water"].lstrip("#"))
+    ws["A2"] = f"Periodo: {start.date().isoformat()} a {end.date().isoformat()}"
+    ws["A3"] = f"Total de avisos: {len(alerts)}"
     avg_h = _avg_resolution_hours(alerts)
-    ws["A4"] = f"Tiempo medio resolución (h): {avg_h if avg_h is not None else 'N/D'}"
+    ws["A4"] = f"Tiempo hasta cerrar (h): {avg_h if avg_h is not None else 'Sin dato'}"
+    ws.freeze_panes = "A7"
 
     by_level: dict[str, int] = {}
     by_site: dict[str, int] = {}
     for a in alerts:
         by_level[a.level] = by_level.get(a.level, 0) + 1
         d = alerts_service.alert_to_dict(db, a)
-        site = d.get("site_name") or "N/D"
+        site = d.get("site_name") or "Sin dato"
         by_site[site] = by_site.get(site, 0) + 1
 
     ws["A6"] = "Alertas por nivel"

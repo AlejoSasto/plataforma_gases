@@ -1,23 +1,30 @@
 {% extends "base.html" %}
-{% block title %}Crea tu contraseña{% endblock %}
+{% from "components/macros.html" import mine3d_deco, button %}
+{% block title %}{{ copy.INVITE.title }}{% endblock %}
 {% block body %}
-<div class="auth-shell">
-  <section class="auth-hero" aria-hidden="true">
-    <img src="/static/img/login-hero.svg" alt="">
+<main class="login" id="contenido">
+  <section class="login__art" aria-hidden="true" data-parallax>
+    {% if hero_image %}<img class="hero" src="{{ hero_image }}" alt="{{ hero_alt }}" data-parallax-depth="-1">{% endif %}
+    <div class="login__shade" aria-hidden="true"></div>
+    <div class="login__scene" data-parallax-depth="1">{{ mine3d_deco() }}</div>
+    <div class="login__brand"><img src="/static/img/isotipo.svg" alt=""><strong>{{ copy.BRAND }}</strong></div>
+    <p class="login__support">{{ copy.SUPPORT_NOTE }}</p>
   </section>
-  <section class="auth-panel">
-    <div class="login-card stack">
-      <h1>Crea tu nueva contraseña</h1>
-      <p>Mínimo 12 caracteres. Evita tu nombre y las contraseñas demasiado comunes.</p>
+  <section class="login__form">
+    <div class="login__box stack">
+      <h1>{{ copy.INVITE.title }}</h1>
+      <p class="text-body-secondary">{{ copy.INVITE.hint }}</p>
       <form id="inv-form" class="stack" data-token="{{ token }}">
-        <input type="password" id="password" minlength="12" required>
-        <button class="btn" type="submit">Entrar</button>
+        <label class="form-label" for="password">{{ copy.PASSWORD_LABEL }}</label>
+        <input class="form-control form-control-lg" type="password" id="password" minlength="12" required>
+        {{ button(copy.INVITE.enter, "primary", size="lg", attrs={"type": "submit"}) }}
         <p id="msg" class="help"></p>
       </form>
     </div>
   </section>
-</div>
+</main>
 {% endblock %}
 {% block scripts %}
 <script src="/static/js/pages/invitar.js"></script>
+<script type="module" src="/static/js/mine3d.js"></script>
 {% endblock %}

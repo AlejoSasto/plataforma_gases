@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, Form, Request, Response
@@ -13,9 +14,19 @@ from app.core.security import REFRESH_COOKIE
 from app.modules.auth import kiosk as kiosk_svc
 from app.modules.auth import service as auth_service
 from app.modules.auth.schemas import LoginRequest, UserMeResponse
+from app.shared import copy
 from app.shared.dependencies import CurrentUser, DbSession, get_current_user, require_permission
 from app.shared.exceptions import AppError, UnauthorizedError
 from app.shared.templating import make_templates
+
+_STATIC = Path(__file__).resolve().parents[2] / "static" / "img" / "region"
+_HERO = _STATIC / "bocamina.jpg"
+
+
+def _auth_visual() -> dict[str, str]:
+    if _HERO.is_file():
+        return {"hero_image": "/static/img/region/bocamina.jpg", "hero_alt": copy.MINE_LABEL}
+    return {"hero_image": "", "hero_alt": ""}
 
 router = APIRouter(tags=["auth"])
 templates = make_templates()
@@ -44,6 +55,7 @@ def _login_context(token: str, *, error: str | None = None, show_totp: bool = Fa
         "error": error or "",
         "show_totp": show_totp,
         "auth_page": True,
+        **_auth_visual(),
     }
 
 
@@ -282,12 +294,30 @@ def revocar_kiosco(device_id: int, db: DbSession, actor: CurrentUser, _: CanKios
 @router.get("/recuperar", response_class=HTMLResponse)
 def recuperar_page(request: Request, token: str | None = None) -> HTMLResponse:
     return templates.TemplateResponse(
-        request, "auth/recuperar.html", {"title": "Recuperar contraseña", "token": token or ""}
+        request,
+        "auth/recuperar.html",
+        {
+            "title": copy.RECOVER["title"],
+            "token": token or "",
+            "current_user": None,
+            "auth_page": True,
+            "sala": False,
+            **_auth_visual(),
+        },
     )
 
 
 @router.get("/invitar", response_class=HTMLResponse)
 def invitar_page(request: Request, token: str | None = None) -> HTMLResponse:
     return templates.TemplateResponse(
-        request, "auth/invitar.html", {"title": "Crea tu contraseña", "token": token or ""}
+        request,
+        "auth/invitar.html",
+        {
+            "title": copy.INVITE["title"],
+            "token": token or "",
+            "current_user": None,
+            "auth_page": True,
+            "sala": False,
+            **_auth_visual(),
+        },
     )

@@ -86,6 +86,15 @@ def api_executive(
     return dash_service.executive_kpis(db, days=days, user_id=user.id)
 
 
+@router.get("/mina3d")
+def api_mina3d(
+    db: DbSession,
+    user: CurrentUser,
+    _: Annotated[object, Depends(require_permission("status.view"))],
+) -> dict:
+    return dash_service.mine3d_snapshot(db, user=user)
+
+
 @router.get("/ingeniero")
 def api_ingeniero(
     db: DbSession,

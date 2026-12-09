@@ -5,9 +5,9 @@
 {{ page_header(series.sensor_code, series.site_name ~ " · " ~ series.gas_type) }}
 <div class="row-flex" style="margin-bottom: var(--space-4)">
   {{ status_badge(status_key) }}
-  <a class="btn btn-ghost" href="?hours=24">24 h</a>
-  <a class="btn btn-ghost" href="?hours=168">7 días</a>
-  <a class="btn btn-ghost" href="?hours=720">30 días</a>
+  <a class="btn btn-light border btn-sm" href="?hours=24">24 h</a>
+  <a class="btn btn-light border btn-sm" href="?hours=168">7 días</a>
+  <a class="btn btn-light border btn-sm" href="?hours=720">30 días</a>
 </div>
 <h2>Ahora y lo que viene</h2>
 {% if chart_payload and chart_payload.get('data_until_label') %}

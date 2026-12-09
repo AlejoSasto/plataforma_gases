@@ -1,34 +1,41 @@
 {% extends "base.html" %}
-{% block title %}Recuperar contraseña{% endblock %}
+{% from "components/macros.html" import icon, mine3d_deco, button %}
+{% block title %}{{ copy.RECOVER.title }}{% endblock %}
 {% block body %}
-<div class="auth-shell">
-  <section class="auth-hero" aria-hidden="true">
-    <img src="/static/img/login-hero.svg" alt="">
+<main class="login" id="contenido">
+  <section class="login__art" aria-hidden="true" data-parallax>
+    {% if hero_image %}<img class="hero" src="{{ hero_image }}" alt="{{ hero_alt }}" data-parallax-depth="-1">{% endif %}
+    <div class="login__shade" aria-hidden="true"></div>
+    <div class="login__scene" data-parallax-depth="1">{{ mine3d_deco() }}</div>
+    <div class="login__brand"><img src="/static/img/isotipo.svg" alt=""><strong>{{ copy.BRAND }}</strong></div>
+    <p class="login__support">{{ copy.SUPPORT_NOTE }}</p>
   </section>
-  <section class="auth-panel">
-    <div class="login-card stack">
-      <h1>Recuperar contraseña</h1>
+  <section class="login__form">
+    <div class="login__box stack">
+      <h1>{{ copy.RECOVER.new_title if token else copy.RECOVER.title }}</h1>
       {% if token %}
-      <p>Elige una contraseña nueva de al menos 12 caracteres.</p>
+      <p class="text-body-secondary">{{ copy.RECOVER.hint_reset }}</p>
       <form id="reset-form" class="stack" data-token="{{ token }}">
-        <input type="password" id="password" minlength="12" required>
-        <p class="help" id="strength"></p>
-        <button class="btn" type="submit">Guardar</button>
+        <label class="form-label" for="password">{{ copy.PASSWORD_LABEL }}</label>
+        <input class="form-control form-control-lg" type="password" id="password" minlength="12" required>
+        {{ button(copy.RECOVER.save, "primary", size="lg", attrs={"type": "submit"}) }}
         <p id="msg" class="help"></p>
       </form>
       {% else %}
-      <p>Te enviaremos un enlace si el correo está en el sistema.</p>
-      <form id="ask-form" class="stack">
-        <label for="email">Correo</label>
-        <input type="email" id="email" required>
-        <button class="btn" type="submit">Enviar enlace</button>
+      <p class="text-body-secondary">{{ copy.RECOVER.hint_request }}</p>
+      <form id="recover-form" class="stack">
+        <label class="form-label" for="email">{{ copy.RECOVER.email }}</label>
+        <input class="form-control form-control-lg" type="email" id="email" required>
+        {{ button(copy.RECOVER.send, "primary", size="lg", attrs={"type": "submit"}) }}
         <p id="msg" class="help"></p>
       </form>
       {% endif %}
+      <a href="/ingresar">{{ copy.RECOVER.back_login }}</a>
     </div>
   </section>
-</div>
+</main>
 {% endblock %}
 {% block scripts %}
 <script src="/static/js/pages/recuperar.js"></script>
+<script type="module" src="/static/js/mine3d.js"></script>
 {% endblock %}

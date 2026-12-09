@@ -1,12 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Algo falló{% endblock %}
-{% block body %}
-<div class="login-wrap">
-  <div class="card" style="max-width:420px">
-    <img class="empty-figure" src="/static/img/error-galeria.svg" alt="">
-    <h1>Algo no salió bien</h1>
-    <p>El equipo ya puede revisar el registro. Prueba de nuevo en un momento.</p>
-    <a class="btn" href="/">Volver al inicio</a>
-  </div>
-</div>
-{% endblock %}
+{% from "errors/_page.html" import error_page %}
+{% block title %}{{ copy.ERRORS.server_title }}{% endblock %}
+{% set text = copy.ERRORS.server_text_at.format(hora=hora) if hora is defined and hora else copy.ERRORS.server_text %}
+{% set page %}{{ error_page("tools", copy.ERRORS.server_title, text, copy.ERRORS.server_action, request.url.path if request is defined else "/") }}{% endset %}
+{% block content %}{{ page }}{% endblock %}
+{% block body %}<main class="container py-5" id="contenido">{{ page }}</main>{% endblock %}
