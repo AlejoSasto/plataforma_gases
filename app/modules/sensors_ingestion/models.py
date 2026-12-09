@@ -33,9 +33,13 @@ from app.modules.users import models as _users_models  # noqa: F401
 
 class Instrument(Base):
     __tablename__ = "instruments"
+    __table_args__ = (
+        UniqueConstraint("serial", name="instruments_serial_key"),
+        Index("ix_instruments_serial", "serial"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    serial: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
+    serial: Mapped[str] = mapped_column(String(255), nullable=False)
     display_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     model: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     first_seen: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 import urllib.request
 
-
 BASE = os.environ.get("E2E_BASE_URL", "http://127.0.0.1:8000")
 EMAIL = os.environ.get("E2E_EMAIL", "test.admin@example.com")
 PASSWORD = os.environ.get("E2E_PASSWORD", "AdminPass123!")

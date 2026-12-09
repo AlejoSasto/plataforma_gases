@@ -58,4 +58,4 @@ def test_seeds_idempotent_payload() -> None:
     assert a["settings"]["grid_step_minutes"] == 6
     levels = {(t["gas_code"], t["level"]) for t in a["thresholds"]}
     assert ("CH4", "evacuar") in levels
-    assert ("O2", "vigilar") in levels
+    assert ("O2", "evacuar") in levels

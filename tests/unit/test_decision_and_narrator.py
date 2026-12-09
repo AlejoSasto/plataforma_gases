@@ -88,7 +88,7 @@ def test_exceedance_and_empty_threshold() -> None:
     assert "pi" in fitted
     specs = levels_for_gas("O2")
     probs = probs_for_horizon(20.5, 20.0, 19.2, 18.8, specs)
-    assert "vigilar" in probs
+    assert "evacuar" in probs
     nan = exceedance_probability(
         q10=float("nan"), q50=float("nan"), q90=float("nan"), q95=float("nan"), threshold=1.0, direction="above"
     )

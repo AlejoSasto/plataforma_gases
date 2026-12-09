@@ -13,6 +13,7 @@ import pandas as pd
 from ml_core.forecasting.adapters import ADAPTERS, make_forecaster
 from ml_core.forecasting.base import assert_prediction_frame
 from ml_core.forecasting.dataset import to_long
+from ml_core.forecasting.errors import ModelUnavailableError
 from ml_core.forecasting.problem import ProblemSpec
 from ml_core.validation.metrics import forecast_metrics
 from ml_core.validation.walk_forward import walk_forward_folds
@@ -122,7 +123,10 @@ def run_benchmark(
         keys = ["persistencia", *keys]
     out: list[dict] = []
     for key in keys:
-        out.extend(evaluate_model(key, long, spec, folds=folds, include_final=include_final))
+        try:
+            out.extend(evaluate_model(key, long, spec, folds=folds, include_final=include_final))
+        except ModelUnavailableError:
+            continue
     return out
 
 
