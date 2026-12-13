@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
+from app.core.data_variant import mark_workbook
 from app.core.config import settings
 from app.modules.audit.service import record_audit
 from app.modules.ml_training.repository import get_model
@@ -384,5 +385,6 @@ def _assistant_xlsx(kind: str, data_until: str | None, historic: bool, start: da
     sheet.append(["datos_hasta", data_until or ""])
     sheet.append(["origen", origin])
     buffer = BytesIO()
+    mark_workbook(book)
     book.save(buffer)
     return buffer.getvalue()

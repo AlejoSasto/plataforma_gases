@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% from "components/macros.html" import empty_state, page_header %}
+{% set L = copy.LAB_AVISO %}
+{% block page_title %}{{ L.title }}{% endblock %}
+{% block content %}
+<div class="tech-banner">{{ copy.LAB_BADGE }}. {{ copy.TECHNICAL_NOTE }}</div>
+{{ page_header(L.title, purpose=L.purpose) }}
+
+<div class="btn-group mb-3" role="group" aria-label="{{ L.selector_label }}">
+  <a class="btn {% if variant == 'real' %}btn-primary{% else %}btn-outline-primary{% endif %}" role="button"
+     href="/laboratorio/aviso-anticipado?variante=real" aria-pressed="{{ 'true' if variant == 'real' else 'false' }}">
+    {% if variant == 'real' %}✓ {% endif %}{{ copy.AUG_MODE.real }}</a>
+  <a class="btn {% if variant == 'aumentado' %}btn-primary{% else %}btn-outline-primary{% endif %}" role="button"
+     href="/laboratorio/aviso-anticipado?variante=aumentado" aria-pressed="{{ 'true' if variant == 'aumentado' else 'false' }}">
+    {% if variant == 'aumentado' %}✓ {% endif %}{{ copy.AUG_MODE.aug }}</a>
+</div>
+
+{% if variant == 'aumentado' %}
+<p class="small border-start border-3 ps-2" role="note">{{ L.aug_note }}</p>
+{% endif %}
+
+<div class="card card-vigia border-0 shadow-sm mb-4">
+  <div class="card-body">
+    <h2 class="h5">{{ L.models_title }}</h2>
+    <p class="text-body-secondary small">{{ L.goals_text }}{% if runs %} · {{ L.batch }} {{ runs[0].batch }}{% endif %}</p>
+    {% if runs %}
+    <div class="table-wrap">
+    <table class="table" data-lab-variant="{{ variant }}">
+      <thead><tr>
+        <th scope="col">{{ L.col_model }}</th><th scope="col">{{ L.col_precision }}</th><th scope="col">{{ L.col_recall }}</th>
+        <th scope="col">{{ L.col_f1 }}</th><th scope="col">{{ L.col_other_f1 }}</th><th scope="col">{{ L.col_lead }}</th>
+        <th scope="col">{{ L.col_alert_rate }}</th><th scope="col">{{ L.col_goals }}</th>
+      </tr></thead>
+      <tbody>
+      {% for r in runs %}
+        {% set m = r.test %}
+        <tr>
+          <th scope="row">{{ L.models.get(r.model, r.model) }}</th>
+          {% if r.status == 'no evaluado' or not m %}
+          <td colspan="7" class="text-body-secondary">{{ L.not_evaluated }}{% if r.reason %}: {{ r.reason }}{% endif %}</td>
+          {% else %}
+          <td>{{ "%.3f"|format(m.precision_alert) }}</td>
+          <td>{{ "%.3f"|format(m.recall_event) }} <span class="text-body-secondary small">({{ m.hits }}/{{ m.n_episodes }})</span></td>
+          <td>{{ "%.3f"|format(m.f1_event) }}</td>
+          <td>{{ "%.3f"|format(r.other_f1) if r.other_f1 is not none else "—" }}</td>
+          <td>{{ "%.1f"|format(m.lead_mean_min) if m.lead_mean_min is not none else "—" }}</td>
+          <td>{{ "%.0f"|format((m.alert_rate or 0) * 100) }} %</td>
+          <td>{% if r.goals and r.goals.values()|select|list|length == 4 %}✓ {{ L.goals_ok }}{% else %}✗ {{ L.goals_no }}{% endif %}</td>
+          {% endif %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    {{ empty_state("laboratorio", L.empty, L.empty, tone="neutral") }}
+    {% endif %}
+  </div>
+</div>
+
+{% if variant == 'aumentado' and summary.get('synthetic_total') %}
+<div class="card card-vigia border-0 shadow-sm mb-4">
+  <div class="card-body">
+    <h2 class="h5">{{ L.training_title }}</h2>
+    <dl class="row mb-0">
+      <dt class="col-sm-7">{{ L.used }}</dt><dd class="col-sm-5">{{ summary.synthetic_used_in_training|entero }}</dd>
+      <dt class="col-sm-7">{{ L.excl_target }}</dt><dd class="col-sm-5">{{ summary.excluded_target_in_eval|entero }}</dd>
+      <dt class="col-sm-7">{{ L.excl_source }}</dt><dd class="col-sm-5">{{ summary.excluded_source_in_eval|entero }}</dd>
+      <dt class="col-sm-7">{{ L.excl_other }}</dt><dd class="col-sm-5">{{ ((summary.excluded_no_manifest_block or 0) + (summary.excluded_clash_with_real or 0))|entero }}</dd>
+    </dl>
+  </div>
+</div>
+{% endif %}
+
+<div class="card card-vigia border-0 shadow-sm">
+  <div class="card-body">
+    <h2 class="h5">{{ L.data_title }}</h2>
+    {% if months %}
+    <div class="table-wrap">
+    <table class="table table-sm">
+      <thead><tr><th scope="col">{{ L.col_month }}</th><th scope="col">{{ L.col_real }}</th><th scope="col">{{ L.col_synthetic }}</th></tr></thead>
+      <tbody>
+      {% for m in months %}<tr><td>{{ m.month }}</td><td>{{ m.real|entero }}</td><td>{{ m.synthetic|entero }}</td></tr>{% endfor %}
+      </tbody>
+      <tfoot><tr><th scope="row">{{ L.total }}</th><td>{{ totals.real|entero }}</td><td>{{ totals.synthetic|entero }}</td></tr></tfoot>
+    </table>
+    </div>
+    {% else %}
+    {{ empty_state("laboratorio", copy.AUG_MODE.empty, copy.AUG_MODE.empty, tone="neutral") }}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

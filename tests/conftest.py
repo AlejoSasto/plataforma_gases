@@ -90,7 +90,14 @@ def db() -> Generator[Session, None, None]:
 @pytest.fixture(autouse=True)
 def _override_session(db: Session) -> Generator[None, None, None]:
     def _get_db() -> Generator[Session, None, None]:
-        yield db
+        # Misma regla que app.core.database.get_db: la sesión sigue la fuente de la petición.
+        from app.core.data_variant import attach_variant, detach_variant
+
+        attach_variant(db)
+        try:
+            yield db
+        finally:
+            detach_variant(db)
 
     app.dependency_overrides[get_db] = _get_db
     yield

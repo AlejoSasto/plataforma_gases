@@ -1429,3 +1429,50 @@ def old_profile_password(
     new_password: str = Form(...),
 ) -> HTMLResponse:
     return mi_cuenta_password(request, db, user, current_password, new_password)
+
+
+@router.post("/modo-datos")
+def cambiar_modo_datos(
+    request: Request,
+    user: CurrentUser,
+    variante: str = Form("real"),
+    volver: str = Form("/"),
+) -> RedirectResponse:
+    """Cambia la fuente de datos de esta sesión. Solo analista/admin pueden pasar a aumentado."""
+    from app.core import data_variant as dv
+    from app.core.security import cookie_secure
+    from app.shared.access import user_has_permission
+
+    target = volver if volver.startswith("/") and not volver.startswith("//") else "/"
+    response = RedirectResponse(target, status_code=303)
+    if variante == dv.AUMENTADO:
+        if not user_has_permission(user, dv.REQUIRED_PERMISSION):
+            raise PermissionDeniedError(f"Se requiere el permiso '{dv.REQUIRED_PERMISSION}'")
+        response.set_cookie(
+            dv.COOKIE, dv.AUMENTADO, httponly=True, secure=cookie_secure(), samesite="lax", path="/"
+        )
+    else:
+        response.delete_cookie(dv.COOKIE, path="/")
+    return response
+
+
+@router.get("/laboratorio/aviso-anticipado", response_class=HTMLResponse)
+def laboratorio_aviso(
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    _: CanTrain,
+    variante: str = Query(""),
+) -> HTMLResponse:
+    from app.core.data_variant import current_variant
+    from app.modules.ml_training.lab_service import lab_context
+
+    ctx = lab_context(db, variante or current_variant.get())
+    return _render(
+        request,
+        "laboratorio/aviso.html",
+        user,
+        title=copy.LAB_AVISO["title"],
+        active_nav="laboratorio",
+        **ctx,
+    )

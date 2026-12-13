@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Optional
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -83,3 +83,49 @@ class ModelEvaluation(Base):
     is_final_test: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
     )
+
+
+class LabModelRun(Base):
+    """Corrida de aviso anticipado del laboratorio, por fuente de entrenamiento (real/aumentado).
+
+    La validación y la prueba son siempre lecturas reales; dataset_variant dice
+    con qué se entrenó.
+    """
+
+    __tablename__ = "lab_model_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    batch: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    dataset_variant: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
+    model: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="evaluado")
+    reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    threshold: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    metrics_val: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB, nullable=True)
+    metrics_test: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB, nullable=True)
+    metrics_test_by_gas: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB, nullable=True)
+    params: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB, nullable=True)
+    data_summary: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB, nullable=True)
+    mlflow_run_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class LabPrediction(Base):
+    """Puntuación y aviso por lectura real de validación/prueba de una corrida del laboratorio."""
+
+    __tablename__ = "lab_predictions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[int] = mapped_column(
+        ForeignKey("lab_model_runs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    split: Mapped[str] = mapped_column(String(8), nullable=False)
+    sensor_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    gas: Mapped[str] = mapped_column(String(16), nullable=False)
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    alert: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    y_true: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    in_event: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

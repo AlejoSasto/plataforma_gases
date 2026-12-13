@@ -463,6 +463,10 @@ def _is_flowable(value: Any) -> bool:
 
 
 def _page(title: str, footer: str):  # type: ignore[no-untyped-def]
+    from app.core.data_variant import is_augmented
+
+    augmented = is_augmented()
+
     def draw(canvas, doc) -> None:  # type: ignore[no-untyped-def]
         canvas.saveState()
         width, height = A4
@@ -478,9 +482,24 @@ def _page(title: str, footer: str):  # type: ignore[no-untyped-def]
         canvas.setFont(FONT, 7)
         canvas.drawString(1.6 * cm, 0.7 * cm, footer[:220])
         canvas.drawRightString(width - 1.6 * cm, 0.7 * cm, f"{doc.page}")
+        if augmented:
+            _augmented_stamp(canvas, width, height)
         canvas.restoreState()
 
     return draw
+
+
+def _augmented_stamp(canvas, width: float, height: float) -> None:  # type: ignore[no-untyped-def]
+    """Rótulo en cada página de un informe hecho en modo aumentado."""
+    label = copy.AUG_MODE["report_stamp"]
+    canvas.setFillColor(colors.HexColor("#7A4A00"))
+    canvas.rect(0, height - 1.75 * cm, width, 0.6 * cm, fill=1, stroke=0)
+    canvas.setFillColor(colors.white)
+    canvas.setFont(FONT_BOLD, 10)
+    canvas.drawCentredString(width / 2, height - 1.55 * cm, label)
+    canvas.setFillColor(colors.HexColor("#7A4A00"))
+    canvas.setFont(FONT_BOLD, 8)
+    canvas.drawCentredString(width / 2, 1.15 * cm, label)
 
 
 def _mark(canvas, x: float, y: float, size: float) -> None:  # type: ignore[no-untyped-def]

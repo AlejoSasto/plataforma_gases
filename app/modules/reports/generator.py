@@ -17,6 +17,7 @@ from reportlab.lib.units import cm
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.core.data_variant import mark_workbook
 from app.modules.alerts import service as alerts_service
 from app.modules.alerts.models import Alert
 from app.modules.ml_training.repository import get_model, list_models
@@ -741,6 +742,7 @@ def generate_resumen_ejecutivo(
     wb.active = wb.index(wb["Resumen"])
 
     buf = BytesIO()
+    mark_workbook(wb)
     wb.save(buf)
     return buf.getvalue()
 
@@ -886,6 +888,7 @@ def generate_tablero_xlsx(
     wb.active = wb.index(wb["Resumen"])
 
     buf = BytesIO()
+    mark_workbook(wb)
     wb.save(buf)
     return buf.getvalue()
 
@@ -941,5 +944,6 @@ def generate_comparativa_modelos(db: Session) -> bytes:
         ws.cell(i, 14, m.trained_at.isoformat() if m.trained_at else None)
 
     buf = BytesIO()
+    mark_workbook(wb)
     wb.save(buf)
     return buf.getvalue()

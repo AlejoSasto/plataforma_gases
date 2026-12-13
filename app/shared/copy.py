@@ -1598,3 +1598,70 @@ def operative_strings() -> list[str]:
     bag.extend(sample.values())
     bag.extend(stage_label(f"E{i}") for i in range(1, 7))
     return bag
+
+# Modo datos aumentados (fuente alternativa, solo analista y admin).
+AUG_MODE = {
+    "band_title": "DATOS AUMENTADOS – NO OPERATIVO",
+    "band_text": (
+        "Estás viendo el conjunto aumentado: el 92 % de las lecturas son copias de meses reales. "
+        "Nada de lo que ves aquí envía avisos ni cuenta en los informes reales."
+    ),
+    "back_to_real": "Volver a datos reales",
+    "switch_to_aug": "Ver datos aumentados",
+    "switch_label": "Fuente de datos",
+    "real": "Ver datos reales",
+    "aug": "Ver datos con data augmentation",
+    "report_stamp": "DATOS AUMENTADOS – NO OPERATIVO",
+    "report_note": "Conjunto aumentado: lecturas clonadas de meses reales. Solo para análisis; no usar para decisiones.",
+    "empty": "El modo aumentado todavía no tiene datos. Ejecuta scripts/build_augmented_mode.py.",
+}
+
+# Laboratorio: aviso anticipado entrenado con datos reales vs aumentados (lenguaje técnico permitido).
+LAB_AVISO = {
+    "title": "Aviso anticipado: datos reales vs data augmentation",
+    "purpose": (
+        "Los mismos modelos entrenados con lecturas reales o con el conjunto aumentado. "
+        "Validación y prueba son siempre las mismas lecturas reales."
+    ),
+    "selector_label": "Datos de entrenamiento",
+    "aug_note": (
+        "Conjunto aumentado: el 92 % de sus filas son copias de meses reales (dataset _24m). "
+        "Se quitaron del entrenamiento los bloques copiados hacia o desde los meses de validación y prueba. "
+        "La prueba (diciembre 2025) es siempre real."
+    ),
+    "data_title": "Lecturas por mes",
+    "col_month": "Mes",
+    "col_real": "Reales",
+    "col_synthetic": "Copiadas",
+    "total": "Total",
+    "training_title": "Filas sintéticas en el entrenamiento",
+    "used": "Usadas en el entrenamiento",
+    "excl_target": "Excluidas: mes destino en validación o prueba",
+    "excl_source": "Excluidas: copias de meses de validación o prueba",
+    "excl_other": "Excluidas: sin bloque en el manifiesto o choque con lectura real",
+    "models_title": "Modelos en la prueba final (diciembre 2025, real)",
+    "goals_text": "Metas: recall ≥ 0,95 · precisión ≥ 0,90 · F1 ≥ 0,92 · anticipación ≥ 5 min",
+    "col_model": "Modelo",
+    "col_precision": "Precisión",
+    "col_recall": "Recall",
+    "col_f1": "F1",
+    "col_other_f1": "F1 con la otra fuente",
+    "col_lead": "Anticipación media (min)",
+    "col_alert_rate": "Avisa en (% lecturas)",
+    "col_goals": "Metas",
+    "goals_ok": "Cumple",
+    "goals_no": "No cumple",
+    "not_evaluated": "No evaluado",
+    "empty": "Aún no hay corridas. Ejecuta scripts/train_lab_variants.py.",
+    "batch": "Corrida",
+    "open": "Real vs aumentado",
+    "models": {
+        "persistencia": "Persistencia (pura)",
+        "persistencia_umbral_val": "Persistencia (umbral en validación)",
+        "ets": "ETS Holt (pura)",
+        "ets_umbral_val": "ETS Holt (umbral en validación)",
+        "xgboost": "XGBoost",
+        "random_forest": "Random Forest",
+        "lstm": "LSTM",
+    },
+}

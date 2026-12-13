@@ -13,7 +13,7 @@
   <link href="/static/css/vigia-bootstrap.css?v=3ux-btn3" rel="stylesheet">
   <link href="/static/css/base.css" rel="stylesheet">
   <link href="/static/css/components.css?v=avisos1" rel="stylesheet">
-  <link href="/static/css/layout.css?v=3ux-rail3" rel="stylesheet">
+  <link href="/static/css/layout.css?v=aug1" rel="stylesheet">
   <link href="/static/css/motion.css" rel="stylesheet">
   <link href="/static/css/loading.css?v=3ux1" rel="stylesheet">
   {% block head %}{% endblock %}
@@ -22,6 +22,19 @@
 {% from "components/macros.html" import icon %}
 <div id="page-progress" class="page-progress" hidden aria-hidden="true"></div>
 <a class="skip-link" href="#contenido">{{ copy.NAV.saltar }}</a>
+{% if data_variant() == "aumentado" %}
+<div class="aug-band" role="status" aria-live="polite" data-aug-band>
+  <span class="aug-band__icon" aria-hidden="true">{{ icon("laboratorio", 18) }}</span>
+  <strong class="aug-band__title">{{ copy.AUG_MODE.band_title }}</strong>
+  <span class="aug-band__text">{{ copy.AUG_MODE.band_text }}</span>
+  <form method="post" action="/modo-datos" class="aug-band__form">
+    <input type="hidden" name="csrf_token" value="{{ request.cookies.get('csrf_token', '') }}">
+    <input type="hidden" name="variante" value="real">
+    <input type="hidden" name="volver" value="{{ request.url.path }}">
+    <button type="submit" class="btn btn-sm btn-light">{{ copy.AUG_MODE.back_to_real }}</button>
+  </form>
+</div>
+{% endif %}
 {% if current_user and not sala %}
   {% set permissions = permissions if permissions is defined else [] %}
   {% set nav_groups = nav_groups if nav_groups is defined else [] %}
@@ -90,6 +103,17 @@
         </div>
         <div class="topbar__spacer"></div>
         {% block topbar_extra %}{% endblock %}
+        {% if variant_permission in permissions %}
+        <form method="post" action="/modo-datos" class="variant-switch" aria-label="{{ copy.AUG_MODE.switch_label }}">
+          <input type="hidden" name="csrf_token" value="{{ request.cookies.get('csrf_token', '') }}">
+          <input type="hidden" name="volver" value="{{ request.url.path }}">
+          {% if data_variant() == "aumentado" %}
+          <button type="submit" name="variante" value="real" class="btn btn-sm btn-light border" aria-pressed="false">{{ copy.AUG_MODE.real }}</button>
+          {% else %}
+          <button type="submit" name="variante" value="aumentado" class="btn btn-sm btn-light border" aria-pressed="false">{{ copy.AUG_MODE.switch_to_aug }}</button>
+          {% endif %}
+        </form>
+        {% endif %}
         <button class="btn btn-light border btn-ask" type="button" id="ask-open" data-ask-open aria-label="{{ copy.ASK }}" title="{{ copy.ASK }} — {{ copy.ASK_SHORTCUT }}">{{ icon("preguntar") }}<span class="btn-ask__label">{{ copy.NAV.preguntar }}</span></button>
         {% if 'alerts.view' in permissions %}
         <a class="btn btn-icon st-{{ badge.level|status_key }}" href="/avisos" aria-label="{{ copy.NAV.avisos }}{% if badge.count %}: {{ badge.count }} {{ copy.OPEN_ALERTS|lower }}{% endif %}">

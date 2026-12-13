@@ -47,13 +47,23 @@ class Splits:
     trainval_fit: pd.DataFrame
 
 
-def make_splits(raw: pd.DataFrame) -> Splits:
+def make_splits(raw: pd.DataFrame, train_raw: pd.DataFrame | None = None) -> Splits:
+    """Split temporal. Con `train_raw` (p. ej. aumentado), el entrenamiento sale de
+    ese marco y validación/prueba siguen saliendo de `raw` (lecturas reales)."""
     series = prepare_series(raw)
     full = build_features(series)
     emb = pd.Timedelta(minutes=LEAD_MAX)
-    train = full[full["ts"] < TRAIN_END]
     val = full[(full["ts"] >= TRAIN_END) & (full["ts"] < VAL_END)]
     test = full[full["ts"] >= VAL_END]
+    if train_raw is None:
+        train = full[full["ts"] < TRAIN_END]
+    else:
+        alt = build_features(prepare_series(train_raw))
+        alt = alt[alt["ts"] < TRAIN_END].copy()
+        alt["segment"] = "train:" + alt["segment"].astype(str)
+        alt.index = pd.RangeIndex(len(full), len(full) + len(alt))
+        full = pd.concat([full, alt])
+        train = full.loc[alt.index]
 
     def fit_rows(df: pd.DataFrame, end: pd.Timestamp) -> pd.DataFrame:
         keep = (~df["in_event"]) & df["observable"] & (df["ts"] + emb < end)
@@ -77,6 +87,7 @@ class ModelResult:
     status: str = "evaluado"
     reason: str = ""
     seconds: float = 0.0
+    scores: dict[str, np.ndarray] = field(default_factory=dict)
 
 
 def evaluate(df: pd.DataFrame, scores: np.ndarray, threshold: float, *, by_gas: bool = False) -> tuple[dict, dict]:
@@ -110,16 +121,22 @@ def _run_scored(
     else:
         res.threshold = fixed_threshold
     res.val, _ = evaluate(s.val, val_scores, res.threshold)
-    res.test, res.test_by_gas = evaluate(s.test, score_fn(s.test), res.threshold, by_gas=True)
+    test_scores = score_fn(s.test)
+    res.scores = {"val": np.asarray(val_scores, dtype=float), "test": np.asarray(test_scores, dtype=float)}
+    res.test, res.test_by_gas = evaluate(s.test, test_scores, res.threshold, by_gas=True)
     if refit_score_fn is not None:
         res.test_refit, _ = evaluate(s.test, refit_score_fn(s.test), res.threshold)
     return res
 
 
 def run_all(
-    raw: pd.DataFrame, *, include_lstm: bool = True, log: Callable[[str], None] = print
+    raw: pd.DataFrame,
+    *,
+    include_lstm: bool = True,
+    log: Callable[[str], None] = print,
+    train_raw: pd.DataFrame | None = None,
 ) -> tuple[Splits, list[ModelResult]]:
-    s = make_splits(raw)
+    s = make_splits(raw, train_raw)
     log(
         f"filas: train {len(s.train)} / val {len(s.val)} / test {len(s.test)}; "
         f"ajuste train {len(s.train_fit)} (pos {int(s.train_fit['y'].sum())}), "

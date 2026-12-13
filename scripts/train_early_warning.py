@@ -43,6 +43,7 @@ from ml_core.early_warning.pipeline import GOALS, TRAIN_END, VAL_END, meets_goal
 CONSOLIDADO = ROOT / "data" / "processed" / "Procesamiento_de_Datos.csv"
 OUT_DIR = ROOT / "reports" / "thesis"
 EXPERIMENT = "vigia-aviso-anticipado"
+LAST_URI = "no registrado"
 
 LABELS = {
     "persistencia": "Persistencia (pura)",
@@ -56,15 +57,19 @@ LABELS = {
 }
 
 
-def load_raw() -> pd.DataFrame:
+def to_model_frame(raw: pd.DataFrame) -> pd.DataFrame:
+    """Esquema processed → sensor_code, gas, ts, value (unidad canónica)."""
     from ml_core.diagnosis import prepare_frame
 
-    raw = load_processed_csv(CONSOLIDADO)
     # El catálogo de gases se hidrata desde la base al arrancar la app; aquí se
     # canonicaliza con la columna Descripción (CO, O2, LEL(CH4), NO2, …).
     raw = raw.assign(gas=raw["Descripción"])
     df = prepare_frame(raw)
     return df.rename(columns={"tiempo_inicio": "ts", "value_canonical": "value"})[["sensor_code", "gas", "ts", "value"]]
+
+
+def load_raw() -> pd.DataFrame:
+    return to_model_frame(load_processed_csv(CONSOLIDADO))
 
 
 def _tracking_uri() -> str:
@@ -91,12 +96,16 @@ def _git_sha() -> str:
         return "?"
 
 
-def log_mlflow(results, splits, batch: str) -> str:
+def log_mlflow(results, splits, batch: str, extra_tags: dict[str, str] | None = None) -> dict[str, str]:
+    """Registra cada modelo; devuelve {modelo: run_id}. El URI queda en LAST_URI."""
     import mlflow
 
     uri = _tracking_uri()
     mlflow.set_tracking_uri(uri)
     mlflow.set_experiment(EXPERIMENT)
+    global LAST_URI
+    LAST_URI = uri
+    run_ids: dict[str, str] = {}
     for r in results:
         with mlflow.start_run(run_name=r.name):
             mlflow.set_tags(
@@ -106,8 +115,11 @@ def log_mlflow(results, splits, batch: str) -> str:
                     "status": r.status,
                     "reason": r.reason[:250],
                     "etiqueta": f"evento en [t+{LEAD_MIN:g}, t+{LEAD_MAX:g}] min, sin filas en evento en t",
+                    "dataset_variant": "real",
+                    **(extra_tags or {}),
                 }
             )
+            run_ids[r.name] = mlflow.active_run().info.run_id
             params = {
                 "model": r.name,
                 "lead_min": LEAD_MIN,
@@ -135,7 +147,7 @@ def log_mlflow(results, splits, batch: str) -> str:
                 {"val": r.val, "test": r.test, "test_by_gas": r.test_by_gas, "test_refit": r.test_refit, **r.extra},
                 "aviso_anticipado_metricas.json",
             )
-    return uri
+    return run_ids
 
 
 def _fmt(v, nd=3):
@@ -302,7 +314,8 @@ def main() -> int:
     splits, results = run_all(raw, include_lstm=not args.no_lstm)
     uri = "no registrado"
     if not args.no_mlflow:
-        uri = log_mlflow(results, splits, batch)
+        log_mlflow(results, splits, batch)
+        uri = LAST_URI
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     (OUT_DIR / "aviso_anticipado.md").write_text(render_markdown(results, splits, uri, batch), encoding="utf-8")
     payload = [

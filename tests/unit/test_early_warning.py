@@ -103,3 +103,40 @@ def test_event_metrics_false_alert_and_in_event_rows_ignored() -> None:
     assert m["n_alerts"] == 1 and m["alerts_ok"] == 0
     assert m["recall_event"] == 0.0
     assert m["lead_mean_min"] is None
+
+
+def test_augmented_training_excludes_eval_months_and_their_copies() -> None:
+    from ml_core.early_warning.augmented import mark_synthetic, training_rows
+
+    def row(ts: str, value: float, sensor: str = "Sensor SN: A") -> dict:
+        return {"Sensor": sensor, "Descripción": "CO", "Gas": "Monóxido de carbono", "Tiempo de Inicio": ts, "Leyendo": value}
+
+    real = pd.DataFrame([row("2024-11-05 10:00", 1.0), row("2025-11-05 10:00", 2.0)])
+    aug = pd.DataFrame(
+        [
+            *real.to_dict("records"),
+            row("2024-02-05 10:00", 1.0),  # copia de 2024-11 → se usa
+            row("2024-03-05 10:00", 2.0),  # copia de 2025-11 (validación) → fuera
+            row("2025-12-20 10:00", 1.0),  # destino en prueba → fuera
+        ]
+    )
+    manifest = pd.DataFrame(
+        [
+            {"target_month": "2024-02", "sensor": "Sensor SN: A", "gas": "Monóxido de carbono", "source_month": "2024-11"},
+            {"target_month": "2024-03", "sensor": "Sensor SN: A", "gas": "Monóxido de carbono", "source_month": "2025-11"},
+            {"target_month": "2025-12", "sensor": "Sensor SN: A", "gas": "Monóxido de carbono", "source_month": "2024-11"},
+        ]
+    )
+    marked = mark_synthetic(aug, real, manifest)
+    assert marked["is_synthetic"].tolist() == [False, False, True, True, True]
+    kept, summary = training_rows(marked)
+    assert kept["Tiempo de Inicio"].tolist() == ["2024-02-05 10:00"]
+    assert summary == {
+        "synthetic_total": 3,
+        "excluded_target_in_eval": 1,
+        "excluded_source_in_eval": 1,
+        "excluded_no_manifest_block": 0,
+        "synthetic_kept": 1,
+    }
+    # Ninguna fila usada viene de, ni cae en, los meses de validación/prueba.
+    assert (kept["source_month"] < "2025-10").all() and (kept["target_month"] < "2025-10").all()

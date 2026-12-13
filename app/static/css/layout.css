@@ -270,3 +270,10 @@ img, svg, video, canvas { max-width: 100%; height: auto; }
 .metric-big__value { font-size: clamp(1.75rem, 2.5vw, 2.25rem); }
 .page-head__text h1 { font-size: var(--fs-h1); }
 .page-head__text p { font-size: var(--fs-lead); }
+
+/* Modo datos aumentados: banda fija, texto + franjas (no depende solo del color). */
+.aug-band { position: sticky; top: 0; z-index: 1100; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) var(--sp-4) var(--sp-2) var(--sp-4); background: var(--c-bosque-800); color: var(--c-blanco); border-bottom: 6px solid transparent; border-image: repeating-linear-gradient(135deg, var(--c-frailejon) 0 10px, var(--c-bosque-800) 10px 20px) 6; font-size: var(--fs-small); }
+.aug-band__title { letter-spacing: .04em; font-weight: var(--fw-bold); }
+.aug-band__text { flex: 1 1 24rem; }
+.aug-band__form { margin: 0; }
+.variant-switch { margin: 0; }

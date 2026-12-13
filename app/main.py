@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -28,6 +29,8 @@ from app.modules.sensors_ingestion.scheduler import (
 from app.modules.stakeholders.router import router as stakeholders_router
 from app.modules.users.router import router as users_router
 from app.core.csrf import CsrfMiddleware, SecurityHeadersMiddleware
+from app.core.data_variant import BATCH_ENV
+from app.core.variant_middleware import DataVariantMiddleware
 from app.shared.exceptions import AppError, NotFoundError, UnauthorizedError
 from app.shared.templating import make_templates
 
@@ -35,9 +38,14 @@ setup_logging()
 
 BASE_DIR = Path(__file__).resolve().parent
 
+if os.environ.get(BATCH_ENV):
+    # La variable es solo para scripts por lotes; en la web cambiaría la fuente de todos.
+    raise RuntimeError(f"{BATCH_ENV} no se usa en la app web")
+
 app = FastAPI(title="Vigía", version="0.1.0")
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(CsrfMiddleware)
+app.add_middleware(DataVariantMiddleware)
 
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 templates = make_templates()

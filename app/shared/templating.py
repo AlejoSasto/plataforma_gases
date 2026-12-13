@@ -38,6 +38,10 @@ def make_templates() -> Jinja2Templates:
     templates.env.globals["C"] = copy
     templates.env.globals["ICONS"] = ICONS
     templates.env.globals["data_as_of_label"] = data_as_of_label
+    from app.core.data_variant import REQUIRED_PERMISSION, current_variant
+
+    templates.env.globals["data_variant"] = current_variant.get
+    templates.env.globals["variant_permission"] = REQUIRED_PERMISSION
     from app.modules.assistant.providers import assistant_status
 
     templates.env.globals["assistant_on"] = lambda: True
@@ -49,6 +53,9 @@ def make_templates() -> Jinja2Templates:
     templates.env.filters["status_key"] = copy.status_key
     templates.env.filters["status_icon"] = copy.status_icon
     templates.env.filters["es_num"] = copy.number_es
+    templates.env.filters["entero"] = lambda v: (
+        f"{int(v):,}".replace(",", ".") if isinstance(v, (int, float)) else "—"
+    )
     templates.env.filters["nombre_zona"] = nombre_zona
     templates.env.filters["nombre_equipo"] = nombre_equipo
     return templates
