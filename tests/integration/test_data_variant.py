@@ -189,3 +189,47 @@ def test_lab_page_both_variants(client: TestClient, admin_user: tuple[User, str]
     assert 'data-lab-variant="real"' in real.text and "0.111" in real.text
     assert 'data-lab-variant="aumentado"' in aug.text and "0.222" in aug.text
     assert 'aria-pressed="true"' in aug.text
+
+
+def test_historical_alert_backfill_is_idempotent_and_silent(db: Session) -> None:
+    """Avisos históricos desde episodios: uno por episodio, resueltos, sin outbox, sin tocar public."""
+    from scripts.backfill_historical_alerts import MARKER, backfill, delete
+
+    before_alerts = db.execute(text("SELECT count(*) FROM public.alerts")).scalar()
+    before_outbox = db.execute(text("SELECT count(*) FROM public.alert_notifications")).scalar()
+    token = dv.current_variant.set(dv.AUMENTADO)
+    try:
+        dv.attach_variant(db)
+        site = db.execute(text("INSERT INTO sites (name) VALUES ('ZONA-BACKFILL') RETURNING id")).scalar()
+        sensor = db.execute(
+            text("INSERT INTO sensors (site_id, code, gas_type) VALUES (:s, 'BF-1', 'H2S') RETURNING id"),
+            {"s": site},
+        ).scalar()
+        for hour in (1, 5):
+            db.execute(
+                text(
+                    "INSERT INTO threshold_events (sensor_id, gas_code, level, started_at, ended_at, peak_value, "
+                    "peak_at, detected_by) VALUES (:s, 'H2S', 'actuar', CAST(:t AS timestamptz), "
+                    "CAST(:t AS timestamptz) + interval '10 min', 12.5, "
+                    "CAST(:t AS timestamptz), 'etl')"
+                ),
+                {"s": sensor, "t": f"2025-06-01 0{hour}:00:00+00"},
+            )
+        first = backfill(db)
+        second = backfill(db)
+        assert first["created"] == 2
+        assert second == {"created": 0, "already_present": first["created"] + first["already_present"]}
+        rows = db.execute(
+            text("SELECT origin, status, human_handled FROM alerts WHERE sensor_id = :s AND closed_by = :m"),
+            {"s": sensor, "m": MARKER},
+        ).all()
+        assert len(rows) == 2
+        assert {tuple(r) for r in rows} == {("historico", "resuelta", False)}
+        assert db.execute(text("SELECT count(*) FROM aumentado.alert_notifications")).scalar() == 0
+        assert delete(db) >= 2
+    finally:
+        db.rollback()
+        dv.detach_variant(db)
+        dv.current_variant.reset(token)
+    assert db.execute(text("SELECT count(*) FROM public.alerts")).scalar() == before_alerts
+    assert db.execute(text("SELECT count(*) FROM public.alert_notifications")).scalar() == before_outbox
