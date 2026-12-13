@@ -619,6 +619,14 @@
     if (!target || !target.querySelectorAll) return;
     target.querySelectorAll("[data-chart]").forEach(dispose);
   });
+  /* Cambio de tema (claro / noche): se recalculan los colores y se repintan
+     todos los gráficos, para que no queden con la paleta anterior. */
+  document.addEventListener("vigia:theme", function () {
+    if (!window.echarts) return;
+    window.__vigiaEchartsThemeRegistered = false;
+    registerVigiaTheme();
+    initCharts(document);
+  });
   window.addEventListener("resize", function () {
     document.querySelectorAll("[data-chart]").forEach((el) => {
       const c = window.echarts && echarts.getInstanceByDom(el);

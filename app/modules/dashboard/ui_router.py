@@ -106,9 +106,9 @@ def _hoy_context(
     if scope is not None and not scope:
         banner = "No tienes zonas asignadas. Pide a quien administra las personas que te asigne una."
         banner_level = "sin_datos"
-    active = dash_service.alertas_activas(db, user_id=user.id, limit=5)
+    active = dash_service.alertas_activas(db, user_id=user.id, limit=5, site_ids=scope)
     alerts = [present.present_alert(a) for a in active]
-    open_n = len(active)
+    open_n = dash_service.pending_alert_count(db, user_id=user.id, site_ids=scope)
     spec = present.load_spec()
     horizon = int(spec.horizons[1]) if len(spec.horizons) > 1 else (spec.horizons[0] if spec.horizons else 12)
     if focus_site_id is None and focus:
@@ -124,6 +124,9 @@ def _hoy_context(
     chart_payload = zone_panel.get("chart_payload") if zone_panel else None
     clock = datetime.now(ZoneInfo("America/Bogota")).strftime("%H:%M")
     turno = dash_service.hoy_turno_snapshot(db, user_id=user.id) if not skip_scope else None
+    from app.shared.reading_dates import latest_reading_dates
+
+    last_dates = latest_reading_dates(db, scope)
     return {
         "sites": sites,
         "cards": cards,
@@ -140,6 +143,7 @@ def _hoy_context(
         "grid_seconds": max(30, present.grid_step_minutes(db) * 60),
         "chart_payload": chart_payload,
         "turno": turno,
+        "last_dates": last_dates,
         "can_manage_sensors": (not skip_scope) and user_has_permission(user, "data.upload"),
         "can_resolve": (not skip_scope) and user_has_permission(user, "alerts.resolve"),
         "setup_steps": dash_service.first_steps_status(db)
@@ -524,7 +528,15 @@ def sensor_detail(
     this = next((c for c in cards if c["sensor_id"] == sensor_id), None)
     presented = present.present_card(this) if this else present.present_card({"sensor_id": sensor_id, "risk_level": "sin_datos"})
     chart_payload = present.chart_now_and_next(db, sensor_id, hours=float(hours))
-    reading_rows = [[r.get("tiempo_inicio") or "—", r.get("leyendo") or "—"] for r in readings[:20]]
+    reading_rows = [
+        [
+            r.get("tiempo_inicio") or "—",
+            (r.get("dates") or {}).get("loaded_txt") or "—",
+            f"{r.get('leyendo') or '—'} {r.get('unidad') or ''}".strip(),
+        ]
+        for r in readings[:20]
+    ]
+    last_dates = (readings[0].get("dates") if readings else None) or {}
     last_fc = forecasts[0] if forecasts else None
     confidence = copy.confidence_phrase(last_fc.get("confidence") if last_fc else None)
     gas_label = display_gas(sensor.gas_type)
@@ -550,6 +562,7 @@ def sensor_detail(
         site_name=zone_label,
         site_id=site.id,
         gas_label=gas_label,
+        last_dates=last_dates,
     )
 
 
@@ -585,6 +598,7 @@ def avisos_page(
         site_ids=scope,
         visible_ids=visible,
         origin=origin,
+        order="priority" if status_key in alerts_service.OPEN_STATUSES else "recent",
     )
     alerts = [present.present_alert(alerts_service.alert_to_dict(db, a)) for a in items]
     live_alerts = [a for a in alerts if a.get("origin") != "historico"]
@@ -817,7 +831,11 @@ def resumen_page(
     _: CanAlerts,
     days: int = Query(30, ge=1, le=365),
 ) -> HTMLResponse:
+    from app.shared.access import scoped_site_ids
+    from app.shared.reading_dates import latest_reading_dates
+
     kpis = dash_service.executive_kpis(db, days=days, user_id=user.id)
+    last_dates = latest_reading_dates(db, scoped_site_ids(db, user))
     return _render(
         request,
         "dashboard/ejecutivo.html",
@@ -827,6 +845,7 @@ def resumen_page(
         kpis=kpis,
         days=days,
         can_reports="reports.export" in user.permission_codes,
+        last_dates=last_dates,
     )
 
 

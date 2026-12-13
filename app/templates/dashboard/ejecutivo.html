@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header, metric_big, button %}
+{% from "components/macros.html" import page_header, metric_big, button, reading_dates_block %}
 {% block page_title %}{{ copy.NAV.resumen }}{% endblock %}
 {% block content %}
 {% set actions %}
@@ -12,6 +12,15 @@
   <a class="btn btn-outline-primary{% if days == 30 %} active{% endif %}" href="/resumen?days=30" {% if days == 30 %}aria-current="true"{% endif %}>{{ copy.ACTIONS.days_30 }}</a>
   <a class="btn btn-outline-primary{% if days == 90 %} active{% endif %}" href="/resumen?days=90" {% if days == 90 %}aria-current="true"{% endif %}>{{ copy.ACTIONS.days_90 }}</a>
 </div>
+
+{% if last_dates %}
+<section class="card card-vigia border-0 shadow-sm mb-4">
+  <div class="card-body">
+    <h2 class="h6">{{ copy.READING_DATES.last_reading }}</h2>
+    {{ reading_dates_block(last_dates) }}
+  </div>
+</section>
+{% endif %}
 
 <div class="metric-grid">
   {{ metric_big(kpis.total, copy.RESUMEN_UI.kpi_alerts, copy.RESUMEN_UI.kpi_days.format(n=days)) }}

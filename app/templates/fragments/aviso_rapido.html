@@ -1,4 +1,4 @@
-{% from "components/macros.html" import status_badge, chart, button, action_block, explain_block, icon %}
+{% from "components/macros.html" import status_badge, chart, button, action_block, explain_block, icon, alert_kind_tag, alert_facts, reading_dates_block %}
 <div class="modal-header">
   <h2 class="modal-title fs-4" id="vg-modal-title">{{ copy.MODAL_UI.alert_quick_title }}</h2>
   <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ copy.ACTIONS.close }}"></button>
@@ -6,17 +6,19 @@
 <div class="modal-body stack">
   <div class="d-flex flex-wrap align-items-center gap-2">
     {{ status_badge(alert.status_key, explain=false) }}
-    <span class="text-body-secondary">{{ alert.gas_type }} · {{ alert.site_name or alert.sensor_code }}</span>
+    {{ alert_kind_tag(alert) }}
     <time>{{ alert.created_at }}</time>
   </div>
   <h3 class="h5 mb-0">{{ alert.title }}</h3>
-  <dl class="readings-row">
-    <div><dt>{{ copy.NOW_LABEL }}</dt><dd>{{ alert.now_txt or "—" }}</dd></div>
-    <div><dt>{{ copy.LIMIT_LABEL }}</dt><dd>{{ alert.limit_txt or "—" }}</dd></div>
-    <div><dt>{{ copy.ahead_minutes(10) }}</dt><dd>{{ alert.expected_txt or "—" }}</dd></div>
-  </dl>
+  {{ alert_facts(alert) }}
+  {{ reading_dates_block(alert.dates, compact=true) }}
   {% if chart_payload %}{{ chart("now", data_json=chart_payload) }}{% endif %}
-  {{ action_block(alert.action_text, alert.status_key) }}
+  {% if alert.action_text %}
+  <div class="todo-box st-{{ alert.status_key }}">
+    <h4>{{ copy.ALERT_FACTS.accion }}</h4>
+    <p>{{ alert.action_text }}</p>
+  </div>
+  {% endif %}
   {{ explain_block(alert.why_text) }}
 </div>
 <div class="modal-footer">

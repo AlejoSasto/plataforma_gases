@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header, breadcrumbs, status_badge, chart, data_table %}
+{% from "components/macros.html" import page_header, breadcrumbs, status_badge, chart, data_table, reading_dates_block %}
 {% block page_title %}{{ page_title_text }}{% endblock %}
 {% block breadcrumbs %}{{ breadcrumbs([(copy.NAV.zonas, "/zonas"), (site_name, "/zonas/" ~ site_id), (page_title_text, "")]) }}{% endblock %}
 {% block content %}
@@ -14,6 +14,14 @@
   </div>
 </div>
 
+{% if last_dates %}
+<section class="card card-vigia border-0 shadow-sm mb-4">
+  <div class="card-body">
+    <h2 class="h6">{{ copy.READING_DATES.last_reading }}</h2>
+    {{ reading_dates_block(last_dates) }}
+  </div>
+</section>
+{% endif %}
 <h2 class="h5">{{ copy.SENSOR_UI.now_next }}</h2>
 {% if chart_payload and chart_payload.get('data_until_label') %}
 <p class="text-body-secondary">{{ copy.SENSOR_UI.data_until.format(fecha=chart_payload.data_until_label) }}</p>
@@ -25,7 +33,7 @@
     <section class="card card-vigia border-0 shadow-sm">
       <div class="card-body">
         <h2 class="h5">{{ copy.SENSOR_UI.readings }}</h2>
-        {{ data_table([copy.SENSOR_UI.col_time, copy.SENSOR_UI.col_value], reading_rows, reading_cols=(1,)) }}
+        {{ data_table([copy.SENSOR_UI.col_time, copy.SENSOR_UI.col_loaded, copy.SENSOR_UI.col_value], reading_rows, reading_cols=(2,)) }}
       </div>
     </section>
   </div>

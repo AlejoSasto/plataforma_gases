@@ -804,6 +804,12 @@ INGENIERO_UI = {
     "empty_loads": "Sin cargas",
     "empty_models": "Sin modelos",
     "readings": "lecturas",
+    "shortcuts": "Accesos directos",
+    "shortcuts_items": (
+        ("tablero", "/tablero", "Exploración de datos", "Lecturas y avisos por zona, gas y periodo."),
+        ("laboratorio", "/laboratorio/comparar", "Comparación de modelos", "Error y aciertos de cada modelo sobre los mismos datos."),
+        ("historial", "/laboratorio/resultados", "Experimentos", "Resultados de los entrenamientos y evaluaciones guardadas."),
+    ),
 }
 
 HOY_GAS_COLS = ("Gas", "Ahora", "En 12 min", "Estado")
@@ -861,7 +867,8 @@ SENSOR_UI = {
     "code": "Código del detector: {code}",
     "now_next": "Ahora y lo que viene",
     "readings": "Últimas lecturas",
-    "col_time": "Hora",
+    "col_time": "Medida",
+    "col_loaded": "Cargada",
     "col_value": "Valor",
     "data_until": "Datos hasta el {fecha}",
 }
@@ -1060,6 +1067,45 @@ GLANCE = "De un vistazo"
 PDF_COLUMNS = ("Fecha", "Zona", "Sensor", "Nivel", "Estado")
 WHAT_TO_DO = "Qué hacer"
 WHY = "Por qué avisamos"
+READING_DATES = {
+    "measured": "Medida",
+    "loaded": "Cargada",
+    "same_day": "La medición es del mismo día de la carga.",
+    "previous_day": "La medición corresponde al día anterior a la carga.",
+    "days_before": "La medición es de {n} días antes de la carga.",
+    "title": "Fechas de la lectura",
+    "last_reading": "Última lectura",
+}
+
+# Tipo de aviso. La diferencia se lee por texto e ícono, no solo por color.
+ALERT_KIND = {
+    "anticipado": {
+        "label": "Aviso anticipado",
+        "icon": "aviso_anticipado",
+        "help": "Todavía no cruza el límite: lo que viene indica que podría cruzarlo pronto.",
+    },
+    "confirmado": {
+        "label": "Cruce confirmado por lectura",
+        "icon": "aviso_confirmado",
+        "help": "El detector ya registró un valor por encima del límite.",
+    },
+}
+
+ALERT_FACTS = {
+    "gas": "Gas",
+    "equipo": "Equipo",
+    "zona": "Zona",
+    "lectura": "Lectura",
+    "umbral": "Umbral",
+    "medida": "Hora de medición",
+    "cargada": "Cargada en Vigía",
+    "estimado": "Valor estimado",
+    "horizonte": "Horizonte",
+    "horizonte_valor": "en {n} min",
+    "accion": "Acción según el procedimiento de la mina",
+    "priority_note": "Ordenados por prioridad: primero Evacuar y los cruces confirmados.",
+}
+
 NOW_LABEL = "Ahora"
 NEXT_LABEL = "En 10 min"
 LIMIT_LABEL = "Límite"

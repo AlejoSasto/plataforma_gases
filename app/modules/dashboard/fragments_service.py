@@ -82,6 +82,8 @@ def level_explainer(db: Session, nivel: str) -> dict[str, Any]:
 
 
 def sensor_ficha(db: Session, user, sensor_id: int) -> dict[str, Any]:
+    from app.shared.reading_dates import reading_dates
+
     sensor = _sensor_visible(db, user, sensor_id)
     site = db.query(Site).filter(Site.id == sensor.site_id).first()
     instrument = None
@@ -129,6 +131,7 @@ def sensor_ficha(db: Session, user, sensor_id: int) -> dict[str, Any]:
         "last_value": format_reading_value(reading.leyendo) if reading and reading.leyendo is not None else "—",
         "last_unit": sensor.unit or "%",
         "last_age": age_txt,
+        "last_dates": reading_dates(reading.tiempo_inicio, reading.created_at) if reading else {},
         "chart_payload": chart_payload,
         "focus_sensor_id": chart_sensor_id,
     }

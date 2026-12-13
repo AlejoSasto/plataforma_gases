@@ -13,6 +13,7 @@ from app.modules.catalog import repository as catalog_repo
 from app.modules.forecasting import repository as forecast_repo
 from app.shared import copy
 from app.shared.formatting import display_gas, format_datetime_short
+from app.shared.reading_dates import BOGOTA
 from ml_core.forecasting.problem import ProblemSpec
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -119,9 +120,35 @@ def present_alert(alert: dict[str, Any]) -> dict[str, Any]:
         "reconocida": "Visto",
         "resuelta": "Cerrado",
     }.get(alert.get("status") or "", alert.get("status") or "")
+    kind_key = kind if kind in {"anticipado", "confirmado"} else "confirmado"
+    kind_info = copy.ALERT_KIND[kind_key]
+    unit = (alert.get("unit") or "").strip()
+
+    def _with_unit(value: Any) -> Optional[str]:
+        if value is None:
+            return None
+        return f"{copy.number_es(value)} {unit}".strip()
+
+    horizon = alert.get("horizon_min")
+    if horizon is None and kind_key == "anticipado" and minutes is not None:
+        horizon = minutes
+    from app.shared.reading_dates import reading_dates
+
+    dates = reading_dates(alert.get("measured_at"), alert.get("loaded_at"))
     presented = {
         **alert,
         **texts,
+        "kind_key": kind_key,
+        "kind_label": kind_info["label"],
+        "kind_icon": kind_info["icon"],
+        "kind_help": kind_info["help"],
+        "now_unit_txt": _with_unit(now_value),
+        "expected_unit_txt": _with_unit(expected) if kind_key == "anticipado" else None,
+        "limit_unit_txt": _with_unit(limit),
+        "horizon_txt": copy.ALERT_FACTS["horizonte_valor"].format(n=horizon)
+        if (kind_key == "anticipado" and horizon is not None)
+        else None,
+        "dates": dates,
         "status_key": level,
         "status_word": copy.status_word(level),
         "status_icon": copy.status_icon(level),
@@ -139,6 +166,9 @@ def present_alert(alert: dict[str, Any]) -> dict[str, Any]:
     for key in ("created_at", "acknowledged_at", "resolved_at", "expected_at"):
         val = presented.get(key)
         if isinstance(val, datetime):
+            # Marcas del sistema (UTC real) → hora de Colombia, como la fecha de carga.
+            if val.tzinfo is not None:
+                val = val.astimezone(BOGOTA)
             presented[key] = format_datetime_short(val)
     return presented
 

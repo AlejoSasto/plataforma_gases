@@ -1,4 +1,4 @@
-{% from "components/macros.html" import status_banner, zone_card, alert_list, empty_state, status_legend, mine3d, first_steps, button %}
+{% from "components/macros.html" import status_banner, zone_card, alert_list, empty_state, status_legend, mine3d, first_steps, button, reading_dates_block %}
 <header class="hoy-head">
   <div class="hoy-head__topo" aria-hidden="true"><img src="/static/img/curvas-nivel.svg" alt=""></div>
   <div class="hoy-head__body">
@@ -13,8 +13,12 @@
         <div class="card-header bg-transparent border-0 d-flex align-items-center justify-content-between">
           <h2 class="h5 mb-0">{{ copy.OPEN_ALERTS }}{% if open_alerts_count %} ({{ open_alerts_count }}){% endif %}</h2>
         </div>
+        {% if last_dates %}
+          <div class="px-3 pb-2">{{ reading_dates_block(last_dates, compact=true) }}</div>
+        {% endif %}
         {% if alerts %}
-          {{ alert_list(alerts[:3], can_resolve) }}
+          <p class="px-3 mb-2 small text-body-secondary">{{ copy.ALERT_FACTS.priority_note }}</p>
+          {{ alert_list(alerts, can_resolve) }}
           <div class="card-body pt-0">{{ button(copy.see_all_alerts(open_alerts_count), "link", href="/avisos") }}</div>
         {% else %}
           <div class="card-body">

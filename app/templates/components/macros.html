@@ -181,21 +181,60 @@
 </a>
 {%- endmacro %}
 
+{# Tipo de aviso: texto + ícono + borde (continuo / punteado). Se entiende sin color. #}
+{% macro alert_kind_tag(alert) -%}
+<span class="kind-tag kind-tag--{{ alert.kind_key or 'confirmado' }}" title="{{ alert.kind_help }}">
+  {{ icon(alert.kind_icon or 'aviso_confirmado', 16) }}<span>{{ alert.kind_label }}</span>
+</span>
+{%- endmacro %}
+
+{# Fecha de medición y de carga, con la frase que las relaciona. #}
+{% macro reading_dates_block(dates, compact=false) -%}
+{% if dates and dates.measured_txt %}
+<div class="reading-dates{% if compact %} reading-dates--compact{% endif %}{% if dates.is_previous_day %} reading-dates--past{% endif %}">
+  <dl class="reading-dates__pair">
+    <div><dt>{{ copy.READING_DATES.measured }}</dt><dd>{{ dates.measured_txt }}</dd></div>
+    {% if dates.loaded_txt %}<div><dt>{{ copy.READING_DATES.loaded }}</dt><dd>{{ dates.loaded_txt }}</dd></div>{% endif %}
+  </dl>
+  {% if dates.relation_txt %}<p class="reading-dates__note">{% if dates.is_previous_day %}{{ icon("clock-history", 14) }} {% endif %}{{ dates.relation_txt }}</p>{% endif %}
+</div>
+{% endif %}
+{%- endmacro %}
+
+{# Datos del aviso: gas, equipo, zona, lectura, umbral, hora; estimado y horizonte si es anticipado. #}
+{% macro alert_facts(alert) -%}
+<dl class="alert-facts">
+  <div><dt>{{ copy.ALERT_FACTS.gas }}</dt><dd>{{ alert.gas_type or "—" }}</dd></div>
+  <div><dt>{{ copy.ALERT_FACTS.equipo }}</dt><dd>{{ alert.sensor_code or "—" }}</dd></div>
+  {% if alert.site_name %}<div><dt>{{ copy.ALERT_FACTS.zona }}</dt><dd>{{ alert.site_name }}</dd></div>{% endif %}
+  <div><dt>{{ copy.ALERT_FACTS.lectura }}</dt><dd class="reading">{{ alert.now_unit_txt or "—" }}</dd></div>
+  <div><dt>{{ copy.ALERT_FACTS.umbral }}</dt><dd class="reading">{{ alert.limit_unit_txt or "—" }}</dd></div>
+  <div><dt>{{ copy.ALERT_FACTS.medida }}</dt><dd>{{ alert.dates.measured_txt if alert.dates else "—" }}</dd></div>
+  {% if alert.kind_key == 'anticipado' %}
+  <div><dt>{{ copy.ALERT_FACTS.estimado }}</dt><dd class="reading">{{ alert.expected_unit_txt or "—" }}</dd></div>
+  <div><dt>{{ copy.ALERT_FACTS.horizonte }}</dt><dd>{{ alert.horizon_txt or "—" }}</dd></div>
+  {% endif %}
+</dl>
+{%- endmacro %}
+
 {% macro alert_card(alert, can_resolve=false) -%}
 {% set k = alert.status_key|status_key %}
-<article class="list-group-item alert-row st-{{ k }} alert-row--open" data-key="aviso-{{ alert.id }}" data-version="{{ alert.status }}-{{ k }}" data-modal="/fragmentos/avisos/{{ alert.id }}/rapido" role="button" tabindex="0">
+<article class="list-group-item alert-row st-{{ k }} alert-row--open alert-row--{{ alert.kind_key or 'confirmado' }}" data-key="aviso-{{ alert.id }}" data-version="{{ alert.status }}-{{ k }}" data-modal="/fragmentos/avisos/{{ alert.id }}/rapido" role="button" tabindex="0">
   <div class="alert-row__top">
     {{ status_badge(k) }}
+    {{ alert_kind_tag(alert) }}
     <time>{{ alert.created_at or "" }}</time>
   </div>
   <h3>{{ alert.title }}</h3>
   <p>{{ alert.headline }}</p>
-  <dl class="readings-row">
-    <div><dt>{{ copy.NOW_LABEL }}</dt><dd>{{ alert.now_txt or "—" }}</dd></div>
-    <div><dt>{{ copy.NEXT_LABEL }}</dt><dd>{{ alert.expected_txt or "—" }}</dd></div>
-    <div><dt>{{ copy.LIMIT_LABEL }}</dt><dd>{{ alert.limit_txt or "—" }}</dd></div>
-  </dl>
-  {{ action_block(alert.action_text, k) }}
+  {{ alert_facts(alert) }}
+  {% if alert.dates and alert.dates.is_previous_day %}<p class="reading-dates__note">{{ icon("clock-history", 14) }} {{ alert.dates.relation_txt }}</p>{% endif %}
+  {% if alert.action_text %}
+  <div class="todo-box st-{{ k }}">
+    <h4>{{ copy.ALERT_FACTS.accion }}</h4>
+    <p>{{ alert.action_text }}</p>
+  </div>
+  {% endif %}
   {{ explain_block(alert.why_text) }}
   <div class="alert-row__actions">
     {% if can_resolve and alert.status == 'abierta' %}

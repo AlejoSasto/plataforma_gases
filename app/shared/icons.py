@@ -28,6 +28,9 @@ ICONS: dict[str, str] = {
     "menu": "list",
     "preguntar": "chat-dots",
     "tablero": "bar-chart-line",
+    # Tipo de aviso: forma distinta, no solo color.
+    "aviso_anticipado": "hourglass-split",
+    "aviso_confirmado": "clipboard2-pulse-fill",
     "mic": "mic",
     "mic-mute": "mic-mute",
     "pass-show": "eye",

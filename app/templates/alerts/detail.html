@@ -1,11 +1,12 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header, status_badge, explain_block, action_block, chart, icon, breadcrumbs, button %}
+{% from "components/macros.html" import page_header, status_badge, explain_block, action_block, chart, icon, breadcrumbs, button, alert_kind_tag, alert_facts, reading_dates_block %}
 {% block page_title %}{{ alert.title }}{% endblock %}
 {% block breadcrumbs %}{{ breadcrumbs([(copy.NAV.avisos, "/avisos"), (alert.title, "")]) }}{% endblock %}
 {% block content %}
 {{ page_header(alert.title, purpose=alert.headline, help_slug="avisos") }}
 <div class="d-flex flex-wrap align-items-center gap-3 mb-4">
   {{ status_badge(alert.status_key, size="lg") }}
+  {{ alert_kind_tag(alert) }}
   <span class="text-body-secondary">{{ alert.created_at }}</span>
 </div>
 
@@ -13,7 +14,7 @@
   <div class="col-12 col-lg-8">
     <section class="card card-vigia border-0 shadow-sm action-first action-first--{{ alert.status_key }}">
       <div class="card-body stack">
-        <h2 class="h4">{{ copy.WHAT_TO_DO }}</h2>
+        <h2 class="h4">{{ copy.ALERT_FACTS.accion }}</h2>
         {{ action_block(alert.action_text, alert.status_key) }}
         {% if can_resolve and alert.status != 'resuelta' %}
         {% set is_evacuar = alert.status_key == 'evacuar' %}
@@ -44,11 +45,9 @@
           </div>
         </div>
         {% endif %}
-        <dl class="readings-row">
-          <div><dt>{{ copy.NOW_LABEL }}</dt><dd>{{ alert.now_txt }}</dd></div>
-          <div><dt>{{ copy.NEXT_LABEL }}</dt><dd>{{ alert.expected_txt }}</dd></div>
-          <div><dt>{{ copy.LIMIT_LABEL }}</dt><dd>{{ alert.limit_txt }}</dd></div>
-        </dl>
+        <p class="text-body-secondary mb-0">{{ alert.kind_help }}</p>
+        {{ alert_facts(alert) }}
+        {{ reading_dates_block(alert.dates) }}
         {% if chart_payload %}
         <h2 class="h5">{{ copy.ahead_minutes(12) }}</h2>
         {{ chart("now", data_json=chart_payload) }}

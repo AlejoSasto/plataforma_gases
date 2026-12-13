@@ -327,27 +327,40 @@ def forecast_by_gas(
     }
 
 
+def pending_alert_count(db: Session, *, user_id: int, site_ids: set[int] | None = None) -> int:
+    visible = alert_ids_visible_to_user(db, user_id)
+    _items, total = alerts_service.list_alerts(
+        db,
+        offset=0,
+        limit=1,
+        statuses=alerts_service.OPEN_STATUSES,
+        visible_ids=visible,
+        site_ids=site_ids,
+    )
+    return total
+
+
 def alertas_activas(
     db: Session,
     *,
     user_id: int,
     limit: int = 10,
+    site_ids: set[int] | None = None,
 ) -> list[dict[str, Any]]:
     visible = alert_ids_visible_to_user(db, user_id)
+    # Solo pendientes (abiertos o vistos sin cerrar), en orden de prioridad.
+    # Antes se pedían los últimos N de cualquier estado y luego se filtraba,
+    # así que un aviso abierto podía quedar fuera si había N cerrados más nuevos.
     items, _ = alerts_service.list_alerts(
         db,
         offset=0,
         limit=limit,
-        status=None,
-        level=None,
-        site_id=None,
+        statuses=alerts_service.OPEN_STATUSES,
         visible_ids=visible,
+        site_ids=site_ids,
+        order="priority",
     )
-    # Prefer open/recognized
-    filtered = [a for a in items if a.status in ("abierta", "reconocida")]
-    if not filtered:
-        filtered = items
-    return [alerts_service.alert_to_dict(db, a) for a in filtered[:limit]]
+    return [alerts_service.alert_to_dict(db, a) for a in items]
 
 
 def executive_kpis(db: Session, *, days: int = 30, user_id: Optional[int] = None) -> dict[str, Any]:
@@ -480,6 +493,8 @@ def ingeniero_snapshot(db: Session) -> dict[str, Any]:
 
 
 def recent_readings(db: Session, sensor_id: int, *, limit: int = 50) -> list[dict[str, Any]]:
+    from app.shared.reading_dates import reading_dates
+
     rows = (
         db.query(GasReading)
         .filter(GasReading.sensor_id == sensor_id)
@@ -496,6 +511,7 @@ def recent_readings(db: Session, sensor_id: int, *, limit: int = 50) -> list[dic
             "twa_max": r.twa_max,
             "alarma": r.alarma,
             "tiempo_inicio": format_datetime_short(r.tiempo_inicio),
+            "dates": reading_dates(r.tiempo_inicio, r.created_at),
         }
         for r in rows
     ]

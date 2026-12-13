@@ -148,6 +148,26 @@ button.st-badge { border: 0; cursor: help; }
 .alert-row p { color: var(--text-2); font-size: .9375rem; margin: 0; }
 .alert-row__actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-1); }
 
+/* Tipo de aviso: se distingue por texto, ícono y borde (continuo vs punteado), no por color. */
+.kind-tag { display: inline-flex; align-items: center; gap: var(--sp-1); padding: 2px var(--sp-2); border-radius: var(--r-chip); font-size: var(--fs-micro); font-weight: 700; color: var(--text); background: var(--surface); }
+.kind-tag--confirmado { border: 2px solid var(--text); }
+.kind-tag--anticipado { border: 2px dashed var(--text-2); color: var(--text-2); }
+.alert-list .alert-row--anticipado::before { background: repeating-linear-gradient(to bottom, var(--st-solid) 0 8px, transparent 8px 14px); }
+
+/* Datos del aviso */
+.alert-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: var(--sp-2) var(--sp-3); margin: 0; }
+.alert-facts dt { font-size: var(--fs-micro); color: var(--text-3); font-weight: 500; }
+.alert-facts dd { margin: 2px 0 0; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.alert-facts dd.reading { font-family: var(--font-reading); font-variant-numeric: tabular-nums; }
+
+/* Fecha de medición y de carga */
+.reading-dates { display: grid; gap: var(--sp-1); }
+.reading-dates__pair { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); margin: 0; }
+.reading-dates__pair dt { font-size: var(--fs-micro); color: var(--text-3); font-weight: 500; }
+.reading-dates__pair dd { margin: 2px 0 0; font-family: var(--font-reading); font-weight: 600; font-variant-numeric: tabular-nums; }
+.reading-dates__note { display: flex; align-items: center; gap: var(--sp-1); margin: 0; font-size: var(--fs-small); color: var(--text-2); }
+.reading-dates--past .reading-dates__note, .alert-row .reading-dates__note { font-weight: 600; color: var(--text); }
+
 /* Tres datos etiquetados: Ahora · En 10 min · Límite */
 .readings-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); margin: 0; }
 .readings-row dt { font-size: var(--fs-micro); color: var(--text-3); font-weight: 500; }

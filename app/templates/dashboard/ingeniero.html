@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header, button %}
+{% from "components/macros.html" import page_header, button, icon %}
 {% block page_title %}{{ copy.INGENIERO_UI.title }}{% endblock %}
 {% block content %}
 <div class="tech-zone lab-banner">{{ copy.LAB_BADGE }}</div>
@@ -8,6 +8,21 @@
   {{ button(copy.NAV.cargar, "primary", href="/datos/cargar") }}
   {{ button(copy.NAV.laboratorio, "neutral", href="/laboratorio") }}
 </p>
+<section class="mt-3" aria-labelledby="ing-shortcuts">
+  <h2 class="h5" id="ing-shortcuts">{{ copy.INGENIERO_UI.shortcuts }}</h2>
+  <div class="row g-3">
+    {% for ico, href, label, help in copy.INGENIERO_UI.shortcuts_items %}
+    <div class="col-12 col-md-4">
+      <a class="card card-vigia border-0 shadow-sm h-100 text-decoration-none shortcut-card" href="{{ href }}">
+        <div class="card-body">
+          <h3 class="h6 d-flex align-items-center gap-2 mb-1">{{ icon(ico, 20) }} {{ label }}</h3>
+          <p class="mb-0 text-body-secondary">{{ help }}</p>
+        </div>
+      </a>
+    </div>
+    {% endfor %}
+  </div>
+</section>
 <div class="row g-4 mt-1">
   <div class="col-12 col-lg-6">
     <section class="card card-vigia border-0 shadow-sm">

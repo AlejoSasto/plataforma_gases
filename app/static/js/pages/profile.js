@@ -97,13 +97,14 @@
     msg.hidden = false;
   }
 
-  const theme = localStorage.getItem("vigia.theme") || "auto";
+  const theme = window.VigiaTheme ? window.VigiaTheme.current() : localStorage.getItem("vigia.theme") || "auto";
   const themeInput = document.querySelector(`input[name="theme"][value="${theme}"]`);
   if (themeInput) themeInput.checked = true;
   document.querySelectorAll('input[name="theme"]').forEach((el) => {
     el.addEventListener("change", () => {
-      localStorage.setItem("vigia.theme", el.value);
-      document.documentElement.dataset.theme = el.value === "auto" ? "" : el.value;
+      // Cambia data-theme y data-bs-theme a la vez: toda la vista, no solo una parte.
+      if (window.VigiaTheme) window.VigiaTheme.set(el.value);
+      else localStorage.setItem("vigia.theme", el.value);
       markPrefsSaved();
     });
   });

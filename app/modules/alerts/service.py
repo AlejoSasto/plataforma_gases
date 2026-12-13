@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from sqlalchemy import case
 from sqlalchemy.orm import Session
 
 from app.modules.alerts.models import Alert
@@ -121,6 +122,22 @@ def get_alert(db: Session, alert_id: int) -> Optional[Alert]:
     return db.query(Alert).filter(Alert.id == alert_id).first()
 
 
+OPEN_STATUSES = ("abierta", "reconocida")
+
+_LEVEL_RANK_SQL = {
+    "evacuar": 3, "CRITICO": 3, "critico": 3, "Evacuar": 3,
+    "actuar": 2, "ALERTA": 2, "alerta": 2, "Actuar ya": 2,
+    "vigilar": 1, "PRECAUCION": 1, "precaucion": 1, "Vigilar": 1,
+}
+
+
+def priority_order():
+    """Prioridad de atención: nivel más grave, luego cruces confirmados, luego lo más reciente."""
+    level_rank = case(_LEVEL_RANK_SQL, value=Alert.level, else_=0)
+    kind_rank = case((Alert.kind == "confirmado", 1), else_=0)
+    return (level_rank.desc(), kind_rank.desc(), Alert.created_at.desc())
+
+
 def list_alerts(
     db: Session,
     *,
@@ -132,6 +149,8 @@ def list_alerts(
     site_ids: set[int] | None = None,
     visible_ids: set[int] | None = None,
     origin: str | None = None,
+    statuses: tuple[str, ...] | None = None,
+    order: str = "recent",
 ) -> tuple[list[Alert], int]:
     q = db.query(Alert)
     if visible_ids is not None:
@@ -140,6 +159,8 @@ def list_alerts(
         q = q.filter(Alert.id.in_(visible_ids))
     if status:
         q = q.filter(Alert.status == status)
+    if statuses:
+        q = q.filter(Alert.status.in_(statuses))
     if origin:
         q = q.filter(Alert.origin == origin)
     if level:
@@ -153,7 +174,8 @@ def list_alerts(
                 return [], 0
             q = q.filter(Sensor.site_id.in_(site_ids))
     total = q.count()
-    items = q.order_by(Alert.created_at.desc()).offset(offset).limit(limit).all()
+    ordering = priority_order() if order == "priority" else (Alert.created_at.desc(),)
+    items = q.order_by(*ordering).offset(offset).limit(limit).all()
     return items, total
 
 
@@ -279,6 +301,10 @@ def alert_to_dict(db: Session, alert: Alert) -> dict[str, Any]:
     now_value = None
     expected_value = None
     limit_value = None
+    unit = None
+    horizon_min = None
+    measured_at = None
+    loaded_at = None
     if sensor is not None:
         site = db.query(Site).filter(Site.id == sensor.site_id).first()
         site_name = display_site_name(site.name) if site else None
@@ -294,6 +320,10 @@ def alert_to_dict(db: Session, alert: Alert) -> dict[str, Any]:
             )
         if reading is not None and reading.leyendo is not None:
             now_value = reading.leyendo
+        if reading is not None:
+            unit = reading.unidad
+            measured_at = reading.tiempo_inicio
+            loaded_at = reading.created_at
         try:
             from app.modules.catalog import repository as catalog_repo
 
@@ -311,6 +341,8 @@ def alert_to_dict(db: Session, alert: Alert) -> dict[str, Any]:
             fc = db.query(Forecast).filter(Forecast.id == alert.forecast_id).first()
             if fc is not None and fc.quantiles:
                 qs = sorted(fc.quantiles, key=lambda q: abs(int(q.horizon_min) - 10))
+                if qs:
+                    horizon_min = int(qs[0].horizon_min)
                 if qs and qs[0].q50 is not None and float(qs[0].q50) != 0.0:
                     expected_value = qs[0].q50
                 elif qs and qs[0].q50 is not None:
@@ -351,6 +383,10 @@ def alert_to_dict(db: Session, alert: Alert) -> dict[str, Any]:
         "now_value": now_value,
         "expected_value": expected_value,
         "limit_value": limit_value,
+        "unit": unit,
+        "horizon_min": horizon_min,
+        "measured_at": measured_at,
+        "loaded_at": loaded_at,
         "show_metrics": any(v is not None for v in (now_value, expected_value, limit_value)),
         "show_expected": expected_value is not None,
     }
