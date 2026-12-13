@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-pytest.importorskip("playwright")
+pytest.importorskip("playwright.sync_api")
 
 from tests.e2e._helpers import BASE, app_is_live, login_admin
 
@@ -22,17 +22,20 @@ RUN_AXE = """async (tags) => {
 
 
 @pytest.fixture(scope="module")
-def axe_page(playwright):
+def axe_page():
     if not app_is_live():
         pytest.skip(f"App no disponible en {BASE}")
     if not AXE_PATH.is_file():
         pytest.skip("tests/vendor/axe.min.js no instalado")
-    browser = playwright.chromium.launch()
-    page = browser.new_page()
-    login_admin(page)
-    page.add_script_tag(path=str(AXE_PATH))
-    yield page
-    browser.close()
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+        page = browser.new_page()
+        login_admin(page)
+        page.add_script_tag(path=str(AXE_PATH))
+        yield page
+        browser.close()
 
 
 @pytest.mark.parametrize("ancho", ANCHOS)

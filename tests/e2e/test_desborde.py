@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-pytest.importorskip("playwright")
+pytest.importorskip("playwright.sync_api")
 
 from tests.e2e._helpers import BASE, app_is_live, login_admin
 
@@ -35,14 +35,17 @@ OVERFLOW_JS = """() => {
 
 
 @pytest.fixture(scope="module")
-def browser_page(playwright):
+def browser_page():
     if not app_is_live():
         pytest.skip(f"App no disponible en {BASE}")
-    browser = playwright.chromium.launch()
-    page = browser.new_page()
-    login_admin(page)
-    yield page
-    browser.close()
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+        page = browser.new_page()
+        login_admin(page)
+        yield page
+        browser.close()
 
 
 @pytest.mark.parametrize("ancho", ANCHOS)

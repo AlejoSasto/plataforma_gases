@@ -16,12 +16,14 @@ def test_humanize_age_basico():
 
 
 @pytest.mark.integration
-def test_rutas_sin_nan_ni_minutos_crudos(client, auth_headers_admin):
+def test_rutas_sin_nan_ni_minutos_crudos(client, admin_user):
+    user, password = admin_user
+    assert client.post("/auth/login", json={"email": user.email, "password": password}).status_code == 200
     rutas = ["/", "/avisos", "/zonas", "/historial", "/resumen", "/informes", "/mi-cuenta"]
     bad_nan = re.compile(r"(>nan<|\snan:|·\snan|nan</)", re.I)
     bad_min = re.compile(r"\d{4,}\s*min")
     for path in rutas:
-        res = client.get(path, headers=auth_headers_admin, follow_redirects=True)
+        res = client.get(path, follow_redirects=True)
         if res.status_code in {401, 403, 404}:
             continue
         body = res.text
