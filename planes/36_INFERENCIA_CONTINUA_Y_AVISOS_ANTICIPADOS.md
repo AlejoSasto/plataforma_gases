@@ -1,6 +1,11 @@
-# 36 — Inferencia continua, predicciones guardadas y avisos anticipados
+# 36 — Inferencia continua, predicciones guardadas y avisos anticipados (todos los modelos, modo sombra)
 
-**Objetivo:** que Vigía prediga **todo el tiempo** con un modelo **ya entrenado**, guarde **cada** predicción con su historia, y que los **avisos anticipados salgan de esas predicciones**. El modelo se entrena **una vez** y solo se reentrena cuando hace falta (por calendario o porque empezó a fallar), y nunca reemplaza al anterior si no lo supera.
+**Objetivo:** que Vigía prediga **todo el tiempo** con **todos** los modelos **ya entrenados** (persistencia, ETS, XGBoost, Random Forest y LSTM), guarde **cada** predicción de cada modelo con su historia, y que los **avisos anticipados salgan de esas predicciones**.
+- **Uno solo** (alias `produccion`) genera los avisos que ve el operador y que se notifican.
+- Los demás corren **en sombra**: predicen, se guardan y se miden contra lo que pasó, pero sus "avisos sombra" solo los ve el analista o el admin y nunca se notifican.
+- Cada modelo se entrena **una vez** y solo se reentrena cuando hace falta.
+- Un modelo en sombra pasa a producción con un clic **solo si supera** al actual con reglas fijas, y se puede volver atrás.
+
 **Alcance:** modo real y modo aumentado (esquema `aumentado`, Plan 17.9.2). Incluye un **modo reproducción** que hace pasar el histórico 2023–2025 como si llegara en vivo, para ver y medir el sistema completo.
 **Numeración:** `27` lo usa el rediseño UX (`docs/planes-ux`, «Páramo») y `28–35` el paquete documental (`documentacion/claude`). Por eso este es el **36**.
 **Relación con otros planes:** completa el Plan 25 F5 (reproducción histórica, que hoy es un esqueleto) y reemplaza el ciclo de pronóstico del Plan 17 §9 dentro del proceso web. Ante conflicto sobre inferencia y avisos anticipados, **manda este**. Lo demás del Plan 25 sigue vigente.
@@ -38,38 +43,40 @@ Ninguno cumple las metas (recall ≥ 0,95, precisión ≥ 0,90, F1 ≥ 0,92). Es
 
 ## 1. Principios
 
-1. **Entrenar ≠ predecir.** El worker de inferencia **nunca entrena**. Solo carga un modelo versionado y lo aplica a lecturas nuevas.
-2. **Una predicción por lectura nueva, guardada una sola vez.** Clave única. Repetir el ciclo no duplica nada.
+1. **Entrenar ≠ predecir.** El worker de inferencia **nunca entrena**. Solo carga modelos versionados y los aplica a lecturas nuevas.
+2. **Una predicción por lectura nueva y por modelo, guardada una sola vez.** Clave única. Repetir el ciclo no duplica nada.
 3. **Sin relleno.** Si no hay lecturas nuevas, no se predice. Un hueco de más de 30 min corta el tramo (igual que en el entrenamiento, `labels.SEGMENT_GAP_MIN`). Nunca se escribe 0,0 en lugar de un dato.
-4. **Sin fuga.** Una predicción en *t* usa solo lecturas ≤ *t* y un modelo con `train_end + embargo < t`. Si no se cumple, se guarda marcada como `dentro_entrenamiento`, se excluye de las métricas y no genera aviso.
+4. **Sin fuga.** Una predicción en *t* usa solo lecturas ≤ *t* y un modelo con `train_end + embargo < t`. Si no se cumple, se guarda marcada `in_training_window`, se excluye de las métricas y no genera aviso.
 5. **La hora es la del dato.** `issued_at` es la hora de la lectura que dispara la predicción (`gas_readings.tiempo_inicio`), no el reloj del servidor. La hora de cálculo va aparte (`computed_at`).
-6. **El modelo se cambia solo si mejora**, con registro y vuelta atrás (champion/challenger).
-7. **Un solo punto decide la variante** (`app/core/data_variant.py`). El modo aumentado y la reproducción **nunca notifican**.
-8. **Lenguaje:** técnico solo en el Laboratorio. En las vistas operativas se dice "lo que viene", "aviso anticipado", "se cumplió / no se cumplió", con textos de `app/shared/copy.py`.
+6. **Todos predicen, uno decide.** Todos los modelos disponibles predicen en cada ciclo. Solo el que tiene alias `produccion` crea avisos para operación y notificaciones. Los de sombra nunca notifican ni aparecen en las vistas operativas.
+7. **Fallos aislados por modelo.** Si un modelo falla o no está instalado, se registra y los demás siguen. Nunca se sustituye por otro con su nombre (regla 3 del Plan 25).
+8. **El de producción se cambia solo si otro lo supera** con reglas fijas, mínimo de episodios y sin bajar el recall, con registro y vuelta atrás.
+9. **Un solo punto decide la variante** (`app/core/data_variant.py`). El modo aumentado y la reproducción **nunca notifican**.
+10. **Lenguaje:** técnico solo en el Laboratorio. En las vistas operativas se dice "lo que viene", "aviso anticipado", "se cumplió / no se cumplió", con textos de `app/shared/copy.py`.
 
 ---
 
 ## 2. Arquitectura objetivo
 
 ```text
-            ┌──────────── entrenamiento (a demanda o por disparador) ────────────┐
-            │ scripts/train_early_warning.py / retrain_early_warning.py           │
-            │   → MLflow run (métricas, dataset_variant, train_end, umbral)       │
-            │   → Model Registry: vigia-aviso-{real|aumentado}  vN                │
-            │   → alias «candidato»  ──(promoción con reglas §7)──► «produccion»  │
-            └──────────────────────────────────────────────────────────────────────┘
-                                                │ (carga por alias, caché local)
-ETL inbox ─► gas_readings ─► worker de inferencia (proceso aparte, 1 por variante)
-                              │ cursor por sensor-gas (marca de agua)
-                              │ estado Holt incremental por tramo
-                              ├─► early_warning_predictions   (cada predicción)
-                              ├─► alerts kind=anticipado      (si supera el umbral)
-                              ├─► alerts kind=confirmado      (si la lectura cruza)
-                              └─► inference_runs              (bitácora del ciclo)
-                                                │
-cierre de resultados (mismo worker, hora del dato) ─► alert_outcomes, missed_events_v
-                                                │
-monitor de salud (diario) ─► model_health ─► disparador de reentrenamiento
+        ┌──────────── entrenamiento (una vez; luego a demanda o por disparador) ────────────┐
+        │ scripts/train_early_warning.py / retrain_early_warning.py                           │
+        │   → una corrida MLflow por modelo (métricas, dataset_variant, train_end, umbral)    │
+        │   → Model Registry: vigia-aviso-{variante}-{modelo}  vN                             │
+        │       alias «produccion» (uno solo por variante) · alias «sombra» (los demás)       │
+        └───────────────────────────────────────────────────────────────────────────────────────┘
+                                         │ carga por alias, caché local
+ETL inbox ─► gas_readings ─► worker de inferencia (1 por variante; LSTM en worker propio)
+                              │ cursor por sensor-gas y modelo
+                              ├─► early_warning_predictions  (todas, con modelo+versión+rol)
+                              ├─► alerts audience=operacion  (solo el modelo «produccion»)
+                              ├─► alerts audience=sombra     (los demás; solo analista/admin)
+                              ├─► alerts kind=confirmado     (si la lectura cruza; uno por episodio)
+                              └─► inference_runs / inference_run_models (bitácora por modelo)
+                                         │
+cierre de resultados (hora del dato) ─► alert_outcomes por aviso, también los sombra
+                                         │
+monitor de salud (diario) ─► model_health por modelo ─► propuesta de promoción / reentrenamiento
 ```
 
 ---
@@ -91,36 +98,54 @@ monitor de salud (diario) ─► model_health ─► disparador de reentrenamien
 
 ---
 
-## F1 — Modelo de aviso entrenado una vez y versionado
+## F1 — Todos los modelos entrenados una vez y versionados
 
-**Objetivo:** un artefacto de modelo que el worker pueda cargar sin reentrenar, con el umbral de decisión y la descripción del dataset incluidos.
+**Objetivo:** un artefacto por modelo que el worker pueda cargar sin reentrenar, con el umbral de decisión y la descripción del dataset. Los cinco modelos comparten el mismo contrato.
 
-1. **Puntuador incremental** `ml_core/early_warning/serving.py`:
-   - `class HoltState(level, trend, segment_id, last_ts, dt_median, n)`.
-   - `class EarlyWarningScorer`, con:
-     - `from_params(alpha, beta, threshold, horizons_min, gap_min)`;
-     - `step(state, ts, value, gas) -> (state, prox_now, score)`. Aplica la misma matemática que `score_ets`, pero una lectura a la vez;
-     - `level_for(score, gas)`: qué nivel del Decreto cruzaría (vigilar/actuar/evacuar), usando `labels.specs_for`.
-   - **Prueba de paridad:** sobre el split de prueba, `step` lectura a lectura da los mismos puntajes que `score_ets` en lote (tolerancia 1e-9). Es la garantía de que lo medido en el Laboratorio es lo que corre en vivo.
-2. **Empaquetado MLflow** (`mlflow.pyfunc.PythonModel`, en `ml_core/early_warning/mlflow_model.py`). Artefactos:
-   - `params.json`: α, β, umbral, horizontes, `gap_min`, nombre del modelo;
-   - `dataset.json`: variante, `train_end`, `val_end`, filas reales y sintéticas usadas o excluidas (lo de `train_lab_variants.data_summary`), hash SHA-256 de las lecturas de entrenamiento;
-   - `metrics.json`: validación y prueba por evento, y por gas;
-   - `signature`: entrada (sensor, gas, ts, valor) → salida (score, alerta, nivel).
-3. **Registro:** `scripts/register_early_warning_model.py --variant real|aumentado --model ets [--from-run <run_id>]`.
-   - Crea la versión en `vigia-aviso-real` o `vigia-aviso-aumentado` con alias `candidato`.
-   - Escribe una fila en `model_registry` (`algorithm`, `version`, `mlflow_run_id`, `artifact_uri`, `status='staging'`, `scope` = variante).
-   - **Primera vez:** promueve directo a `produccion`, porque no hay campeón. Esa promoción queda auditada en `audit_log`.
-4. **Caché local:** el worker descarga el artefacto a `storage/models/{variant}/{model}/{version}/` para seguir funcionando si MLflow se cae. Si MLflow no responde, usa la última versión en caché y lo deja escrito en `inference_runs.errors`. Nunca usa otro modelo con el mismo nombre (regla 3 del Plan 25).
-5. **Candidatos:** XGBoost, RF y LSTM se registran con el mismo contrato (`step` con ventana de rasgos y secuencia de 12). La LSTM exige TensorFlow en la imagen del worker (ver decisión D1).
+1. **Contrato común** en `ml_core/early_warning/serving.py`:
+   - `class SeriesState`: estado por sensor-gas (tramo, última hora, mediana de `dt`, ventana de rasgos, últimas 12 lecturas para la LSTM, estado Holt).
+   - `class EarlyWarningScorer(Protocol)`, con:
+     - `name`, `version`, `threshold`;
+     - `warmup(state, readings)`;
+     - `step(state, ts, value, gas) -> (state, prox_now, score)`;
+     - `level_for(score, gas)`.
+   - Implementaciones, una por modelo, que reutilizan el código de `ml_core/early_warning/models.py` y `features.py`:
 
-**Archivos:** nuevos `ml_core/early_warning/serving.py`, `ml_core/early_warning/mlflow_model.py`, `scripts/register_early_warning_model.py`. Se modifica `scripts/train_early_warning.py` para que devuelva α, β y umbral reutilizables.
+| Modelo | Clase | Qué guarda el artefacto | Cálculo por lectura |
+|---|---|---|---|
+| Persistencia | `PersistenceScorer` | umbral | `prox_now` (no aprende nada; es la línea base) |
+| ETS Holt | `HoltScorer` | α, β, umbral, horizontes | Holt incremental sobre la cercanía |
+| XGBoost | `TabularScorer("xgboost")` | `model.json` de xgboost, lista de rasgos, umbral | rasgos causales de `features.build_features` en la ventana del tramo → `predict_proba` |
+| Random Forest | `TabularScorer("random_forest")` | `model.joblib`, rasgos, umbral | ídem |
+| LSTM | `SequenceScorer` | `model.keras`, `TrainOnlyScaler` (media y desviación del entrenamiento), umbral | secuencia de 12 → `predict` |
+
+2. **Paridad lote = en vivo (obligatoria para los cinco):** sobre el split de prueba, `step` lectura a lectura da los mismos puntajes que `pipeline.run_all` en lote (tolerancia 1e-9 para persistencia y ETS, 1e-6 para árboles y LSTM). Si un modelo no pasa la paridad, no se registra.
+3. **Empaquetado MLflow** (`mlflow.pyfunc.PythonModel` en `ml_core/early_warning/mlflow_model.py`, con un `loader_module` por tipo):
+   - `params.json` (hiperparámetros y umbral);
+   - `dataset.json`: variante, `train_end`, `val_end`, filas reales y sintéticas usadas o excluidas (lo de `train_lab_variants.data_summary`), hash SHA-256 de las lecturas de entrenamiento y la distribución de referencia de `prox_now` y `dt` para la deriva de F6;
+   - `metrics.json`: validación y prueba por evento y por gas;
+   - `requirements`: la LSTM declara `tensorflow`; los demás, no.
+4. **Registro:** `scripts/register_early_warning_models.py --variant real|aumentado [--models all|ets,xgboost,...] [--from-batch <batch>]`.
+   - Registra una versión por modelo en `vigia-aviso-{variante}-{modelo}`.
+   - Le pone alias `sombra` y escribe su fila en `model_registry` (`status='shadow'`, `scope` = variante).
+   - **Primera vez:** el modelo elegido en D1 recibe el alias `produccion` (`status='production'`), con auditoría.
+   - **Invariante:** un solo `produccion` por variante. Lo garantiza un índice único parcial en `model_registry (scope) WHERE status='production'`.
+5. **Caché local:** `storage/models/{variante}/{modelo}/{version}/`. Si MLflow no responde, el worker usa la caché y lo anota en la bitácora.
+6. **Entorno de la LSTM:**
+   - El `.venv` de la app no tiene TensorFlow y no se agrega; la imagen de la app queda liviana.
+   - La LSTM corre en un **worker aparte** con imagen propia: `docker/Dockerfile.worker-tf`, Python 3.11 + `tensorflow-cpu`, con TensorFlow importado antes que pandas.
+   - Si ese worker no está corriendo, la LSTM queda **"no disponible"** en la bitácora y en el Laboratorio. Los otros cuatro siguen. Nunca hay un respaldo con su nombre.
+   - Fuera de Docker, la LSTM corre con el Python del sistema, que sí tiene TensorFlow (como hoy `train_lab_variants.py`).
+
+**Archivos:** nuevos `ml_core/early_warning/serving.py`, `ml_core/early_warning/mlflow_model.py`, `scripts/register_early_warning_models.py` y `docker/Dockerfile.worker-tf`. Se modifican `scripts/train_early_warning.py` y `ml_core/early_warning/pipeline.py` para que devuelvan los objetos entrenados (hoy solo devuelven métricas).
 **Aceptación:**
-- `vigia-aviso-real` v1 con alias `produccion` en MLflow, con su fila en `model_registry`. Lo mismo para aumentado.
-- El artefacto se carga sin red, desde la caché.
+- En MLflow hay 5 modelos registrados por variante: uno con `produccion` y los demás con `sombra`, cada uno con su fila en `model_registry`.
+- Paridad en verde para los cinco.
+- Sin TensorFlow, el registro de la LSTM se reporta como "no disponible" y los otros cuatro se registran igual.
 **Pruebas:**
-- `tests/unit/test_early_warning_serving.py`: paridad con el lote, reinicio de tramo tras un hueco y nivel por gas (O2 por debajo).
-- `tests/unit/test_register_model.py`: con MLflow local en `file:` temporal, registra, pone el alias y lo carga de vuelta.
+- `tests/unit/test_early_warning_serving.py`: paridad por modelo, reinicio de tramo tras un hueco y nivel por gas (O2 por debajo).
+- `tests/unit/test_register_models.py`: MLflow `file:` temporal, alias únicos y carga desde la caché.
+- La prueba de la LSTM se marca `slow` y se salta con motivo si no hay TensorFlow.
 
 ---
 
@@ -128,122 +153,144 @@ monitor de salud (diario) ─► model_health ─► disparador de reentrenamien
 
 Migración `migrations/versions/xxxx_inferencia_continua.py`. Crea las tablas en `public` y las copia en `aumentado`: se agregan a `AUG_TABLES` en `data_variant.py` y `build_aug_schema` las replica.
 
-1. **`early_warning_predictions`**, una fila por predicción:
+1. **`early_warning_predictions`**, una fila por lectura y por modelo:
 
 | Columna | Tipo | Nota |
 |---|---|---|
 | id | bigserial | |
-| sensor_id | int FK | |
-| gas_code | varchar(10) | |
+| sensor_id, gas_code | int FK, varchar(10) | |
 | reading_id | int FK `gas_readings` | lectura que la disparó |
 | issued_at | timestamptz | hora del dato |
-| target_from / target_to | timestamptz | `issued_at + 5` / `+ 10` min (ventana del aviso) |
-| horizons_min | int[] | {6, 12} |
-| value_now, prox_now | numeric | valor y cercanía al límite en *t* |
-| score | numeric | cercanía esperada (máx. sobre horizontes) |
-| threshold | numeric | umbral de la versión |
-| above_threshold | bool | |
+| target_from / target_to | timestamptz | `issued_at + 5` / `+ 10` min |
+| value_now, prox_now | numeric | |
+| score, threshold, above_threshold | numeric, numeric, bool | |
 | expected_level | varchar(16) | vigilar/actuar/evacuar o null |
-| model_name, model_version | varchar | |
-| model_registry_id | int FK | |
+| model_name, model_version, model_registry_id | varchar, varchar, int FK | |
+| role | varchar(12) | `produccion` \| `sombra` **en el momento de predecir** (no cambia si después se promueve) |
 | run_mode | varchar(16) | `en_vivo` \| `reproduccion` |
 | inference_run_id | int FK | |
-| in_training_window | bool | principio 4 |
-| computed_at | timestamptz default now() | |
+| in_training_window | bool | |
+| computed_at | timestamptz | |
 | **UNIQUE** | (sensor_id, issued_at, model_registry_id, run_mode) | idempotencia |
 
-   Índices: `(sensor_id, issued_at desc)`, `(above_threshold, issued_at)`.
+   Índices: `(model_registry_id, issued_at)`, `(sensor_id, issued_at desc)`, `(above_threshold, role, issued_at)`.
+   **Volumen esperado:** real ≈ 13.900 lecturas × 5 modelos ≈ 70.000 filas por reproducción completa; aumentado ≈ 150.000 × 5 ≈ 750.000. Se puede particionar por mes si pasa de 5 millones (decisión D9).
+2. **`inference_cursors`**: `(sensor_id, model_registry_id, run_mode)` PK, `last_reading_ts`, `last_reading_id`, `state jsonb` (estado del modelo para esa serie), `updated_at`. **Un cursor por modelo**, así un modelo caído se pone al día después sin frenar a los demás.
+3. **`inference_runs`**, uno por ciclo: `(id, variant, run_mode, started_at, finished_at, sim_clock_from, sim_clock_to, readings_read, status)`.
+   **`inference_run_models`**, uno por ciclo y modelo: `(run_id, model_registry_id, role, predictions_written, alerts_opened, duration_ms, status ok|error|no_disponible, error text)`.
+4. **`alerts`**: columnas nuevas:
+   - `prediction_id` FK (null para confirmados);
+   - `model_registry_id`;
+   - `audience` varchar(12): `operacion` | `sombra`, con check (`sombra` ⇒ `kind='anticipado'`);
+   - `episode_key`;
+   - `inference_run_id`.
+   **Todas** las consultas operativas filtran `audience='operacion'`. Se cambia `alerts/service.py::list_alerts`, que por defecto excluye `sombra`, y se agrega una guardia (prueba) que recorre los servicios operativos.
+5. **`alert_outcomes`**: columnas nuevas `model_registry_id`, `role` y `run_mode`.
+6. **`model_health`** (F6): `(variant, model_registry_id, role, window_end, window_days, n_episodes, precision, recall_event, f1_event, lead_mean, lead_median, alert_rate, psi_prox, psi_dt, triggers jsonb)`.
+7. **`model_promotions`**: `(id, variant, from_registry_id, to_registry_id, decided_by, decided_at, kind promote|rollback, evidence jsonb)`.
 
-2. **`inference_cursors`**, la marca de agua y el estado por serie: `(sensor_id PK, model_registry_id, run_mode, last_reading_ts, last_reading_id, holt_level, holt_trend, segment_id, dt_median, updated_at)`. Al cambiar de versión de modelo el estado se recalcula desde el inicio del tramo actual (warm-up), sin saltarse lecturas.
-3. **`inference_runs`**, la bitácora: `(id, variant, run_mode, model_registry_id, started_at, finished_at, sim_clock_from, sim_clock_to, readings_read, predictions_written, alerts_opened, alerts_closed, errors jsonb, status)`.
-4. **`alerts`**: columnas nuevas `prediction_id` FK (null para confirmados), `episode_key` (sensor + nivel + inicio del tramo, para deduplicar) e `inference_run_id`.
-5. **`alert_outcomes`**: columnas nuevas `model_registry_id` y `run_mode`, para las métricas por versión.
-6. **`model_health`** (F6): se crea aquí para no tener dos migraciones.
-
-**Aceptación:** `alembic upgrade head` y `downgrade -1` limpios en la base de pruebas. Las tablas existen en los dos esquemas. La guardia `test_no_synthetic_in_training` sigue en verde.
-**Pruebas:** se amplía `tests/integration/test_data_variant.py` (las tablas nuevas existen en `aumentado`, y escribir en modo aumentado no toca `public`). Se agrega `tests/integration/test_migration_inferencia.py`.
+**Aceptación:**
+- `alembic upgrade head` y `downgrade -1` limpios en la base de pruebas.
+- Las tablas existen en los dos esquemas.
+- El índice único de `produccion` impide tener dos.
+- La guardia `test_no_synthetic_in_training` sigue en verde.
+**Pruebas:**
+- Se amplía `tests/integration/test_data_variant.py`.
+- Nuevas: `tests/integration/test_migration_inferencia.py` y `tests/guards/test_shadow_not_operational.py` (ningún servicio operativo devuelve avisos `sombra`).
 
 ---
 
-## F3 — Worker de inferencia separado del proceso web
+## F3 — Worker de inferencia separado del proceso web (todos los modelos)
 
-**Archivo principal:** `app/workers/inference.py` (`python -m app.workers.inference --variant real|aumentado [--once] [--replay ...]`).
+**Archivo principal:** `app/workers/inference.py`.
+```text
+python -m app.workers.inference --variant real|aumentado [--models all|sin-lstm|lstm] [--once] [--replay ...]
+```
 
 1. **Arranque**
-   - Fija la variante con `VIGIA_BATCH_VARIANT`, como `build_augmented_mode.py`.
-   - Toma `pg_try_advisory_lock(hashtext('vigia-inferencia-' || variant))`. Si no lo consigue, termina con "ya hay un worker corriendo". Esto evita la doble ejecución.
-   - Carga el modelo por alias `produccion` (caché, F1.4).
+   - Fija la variante con `VIGIA_BATCH_VARIANT`.
+   - Toma un candado de PostgreSQL por variante y grupo de modelos: `pg_try_advisory_lock(hashtext('vigia-inferencia-' || variante || '-' || grupo))`. Así el worker principal (`sin-lstm`) y el worker TF (`lstm`) conviven, y dos del mismo grupo no.
+   - Carga los modelos de su grupo por alias (`produccion` y `sombra`), desde la caché.
 2. **Ciclo** (cada `inference_interval_seconds`, 6 min por defecto):
-   1. Consulta la versión del alias. Si cambió, recarga el modelo y marca los cursores para warm-up. Esto no reentrena: solo vuelve a leer el artefacto.
-   2. Abre `inference_runs` con `status='running'`.
-   3. Por cada sensor-gas activo con lecturas nuevas (`tiempo_inicio > last_reading_ts`), lee como máximo `inference_batch_readings` en orden.
-   4. Avanza el estado Holt lectura a lectura y genera una predicción por lectura.
-   5. Escribe en lote con `INSERT ... ON CONFLICT DO NOTHING`.
-   6. Aplica las reglas de avisos de F4.
-   7. Actualiza el cursor. Hace un **commit por sensor-gas**: un fallo en un sensor no tumba los demás.
-   8. Cierra los resultados vencidos (F4.4) con la **hora del dato**: `max(issued_at)` del ciclo, no `now()`.
-   9. Cierra `inference_runs` con conteos y errores (`status='ok'|'parcial'|'error'`).
-3. **Errores:** hasta 3 reintentos con espera creciente por errores de conexión. Las excepciones por sensor van a `errors` con el sensor y el mensaje. Tres ciclos seguidos en `error` dejan un registro en `audit_log`.
+   1. Revisa las versiones y los alias. Si cambiaron, recarga **solo** ese modelo y lo pone en warm-up. No reentrena.
+   2. Lee **una vez** las lecturas nuevas por sensor-gas (desde el cursor más atrasado del grupo) y las reparte a cada modelo según su cursor.
+   3. Por cada modelo, dentro de su `try`, con tiempo límite por modelo (`inference_model_timeout_seconds`, 120 por defecto):
+      - avanza los estados y escribe predicciones con `INSERT ... ON CONFLICT DO NOTHING`;
+      - aplica las reglas de avisos de F4 según su rol;
+      - actualiza su cursor y hace `commit`.
+      Un error o un tiempo agotado deja `inference_run_models.status='error'` y **no** toca a los demás.
+   4. Cierra los resultados vencidos (F4.4) con la hora del dato.
+   5. Cierra `inference_runs`.
+3. **Costo por ciclo** (meta medida en F3, no supuesta), con el volumen en vivo de un detector portátil (decenas de lecturas por ciclo):
+   - persistencia y ETS: < 1 s;
+   - XGBoost y RF: < 5 s (rasgos más `predict_proba` en lote por sensor);
+   - LSTM en CPU: < 30 s.
+   Para la reproducción completa con `--speed max`, la meta es: real < 10 min y aumentado < 60 min con los cinco modelos. Si no se cumple, se procesa en lotes por modelo y el resultado se anota en la bitácora.
 4. **Despliegue:**
-   - Servicio `inference-real` en `docker-compose.yml` (misma imagen que la app, `command: python -m app.workers.inference --variant real`, `restart: unless-stopped`).
-   - `inference-aumentado` queda **opcional** (perfil `aumentado` de compose).
-   - Fuera de Docker se arranca a mano. Lo documenta `documentacion/claude/34_MANUAL_DEL_PROGRAMADOR.md`.
-5. **Lecturas nuevas en vivo:** llegan por el ETL de la bandeja (`sensors_ingestion/scheduler.py`). El worker no lee archivos, solo `gas_readings`.
+   - `inference-real` (imagen de la app, `--models sin-lstm`) e `inference-real-tf` (imagen `worker-tf`, `--models lstm`) en `docker-compose.yml` con `restart: unless-stopped`.
+   - Los de aumentado van en el perfil `aumentado` (D8).
+   - El worker TF es **opcional**: si no se levanta, la LSTM figura como no disponible.
+5. **Lecturas nuevas en vivo:** llegan por el ETL de la bandeja (`sensors_ingestion/scheduler.py`). El worker no lee archivos.
 
-**Archivos:** nuevos `app/workers/__init__.py`, `app/workers/inference.py`, `app/modules/forecasting/inference_service.py` (lógica pura, comprobable sin bucle). Se modifica `docker-compose.yml`.
+**Archivos:** nuevos `app/workers/__init__.py`, `app/workers/inference.py` y `app/modules/forecasting/inference_service.py` (lógica pura). Se modifica `docker-compose.yml`.
 **Aceptación:**
-- Con el worker corriendo y un archivo nuevo en la bandeja, en menos de 2 ciclos aparecen predicciones de esas lecturas.
-- Dos workers de la misma variante: el segundo sale.
-- `--once` dos veces seguidas no escribe nada la segunda vez.
+- Con los workers corriendo y un archivo nuevo en la bandeja, en menos de 2 ciclos hay predicciones de **los cinco** modelos (cuatro sin el worker TF).
+- Dos workers del mismo grupo: el segundo sale.
+- `--once` repetido no escribe nada.
+- Un modelo forzado a fallar no frena a los demás.
 - Ninguna predicción con valor inventado.
 **Pruebas:**
 - `tests/integration/test_inference_worker.py` cubre:
   - idempotencia;
-  - candado;
-  - hueco de 30 min que reinicia el tramo;
-  - sin lecturas nuevas = 0 predicciones;
-  - un fallo en un sensor no impide los demás;
-  - variante aumentada que no toca `public`.
+  - candado por grupo;
+  - hueco de 30 min;
+  - sin lecturas nuevas = 0;
+  - modelo que lanza excepción → los otros escriben;
+  - modelo no disponible → `no_disponible`;
+  - la variante aumentada no toca `public`.
 - `tests/unit/test_inference_service.py`.
 
 ---
 
-## F4 — Avisos anticipados que salen de las predicciones
+## F4 — Avisos anticipados (producción) y avisos sombra
 
-1. **Apertura** (`app/modules/alerts/anticipated.py`):
-   - Si `above_threshold` y `in_training_window = false`, y no hay un aviso anticipado abierto con el mismo `episode_key`, se crea `Alert` con estos campos:
-     - `kind='anticipado'`, `level=expected_level`, `prediction_id`;
-     - `expected_at = target_from`;
-     - `message` y `plain_message` con la plantilla de `copy.py`, por ejemplo "Lo que viene: H2S podría llegar a *Actuar ya* entre las 10:05 y las 10:10";
+1. **Apertura** (`app/modules/alerts/anticipated.py`), por modelo:
+   - Si `above_threshold`, `in_training_window = false`, y no hay un anticipado abierto del mismo `episode_key` y **del mismo modelo**, se crea un `Alert` con estos campos:
+     - `kind='anticipado'`, `level=expected_level`, `prediction_id`, `model_registry_id`;
+     - `expected_at=target_from`;
+     - `audience='operacion'` si el rol de la predicción es `produccion`, `audience='sombra'` si es `sombra`;
+     - mensaje de `copy.py`, por ejemplo "Lo que viene: H2S podría llegar a *Actuar ya* entre las 10:05 y las 10:10";
      - `recommendation` de `recommendation_for_gas`.
-   - El tipo se distingue **sin color**, con etiqueta e ícono de `copy.ALERT_KIND`, como ya pidió Alejo en 27.9.1.
-2. **Histéresis y deduplicación:**
-   - Un solo aviso anticipado por episodio. Se considera el mismo episodio mientras el puntaje no baje de `0,9 × umbral` durante 2 lecturas seguidas o no pasen 30 min sin lecturas.
-   - Si el nivel esperado sube (actuar → evacuar), se **actualiza** el aviso abierto y se registra el cambio. No se abre otro.
-3. **Confirmados por lectura:**
-   - Cuando la lectura misma cruza el límite del Decreto (`labels.event_flags` incremental), se crea o actualiza un aviso `kind='confirmado'`.
-   - Si había un anticipado abierto del mismo episodio, se enlaza y queda como "se cumplió".
-   - Esto reemplaza la dependencia actual de `has_hard_alarm` (alarma del equipo, STEL o TWA), que se mantiene como segunda fuente.
-4. **Cierre de resultados:** `close_alert_outcomes(db, as_of=<hora del dato>)` revisa cada anticipado:
-   - si hay un `threshold_event` que empieza en `[issued_at, target_to + tolerancia]`, queda `acertado`, con los minutos de anticipación;
-   - si no lo hay, queda `falsa_alarma`;
-   - los episodios sin anticipado previo ya aparecen en `missed_events_v` (no avisado).
-   Se guardan `model_registry_id` y `run_mode`.
-5. **Episodios en vivo:** el worker detecta los cruces de forma incremental y crea `threshold_events` (`detected_by='worker'`), para no depender de `rebuild_events.py` en lote.
-6. **Notificaciones:**
-   - Modo real y `run_mode='en_vivo'`: `dispatch_alert_notifications` solo para los niveles de `notify_anticipated_levels` (los confirmados siguen con su política actual).
-   - Modo aumentado o reproducción: **nunca**. Ya está garantizado por `is_augmented()` y se agrega `run_mode`.
-   - Los avisos de reproducción llevan `origin='historico'`, quedan `resuelta` al cerrar el episodio (guardia `historic_presented_as_open`) y registran "habría notificado a…" sin enviar (Plan 25 F5.2).
+   - El tipo se distingue **sin color**: etiqueta e ícono de `copy.ALERT_KIND`, como en 27.9.1.
+2. **Histéresis y deduplicación** (igual para todos los modelos, para compararlos en igualdad):
+   - Un aviso por episodio y modelo. Es el mismo episodio mientras el puntaje no baje de `0,9 × umbral` durante 2 lecturas seguidas o no pasen 30 min sin lecturas.
+   - Si el nivel esperado sube, se actualiza el aviso abierto; no se abre otro.
+3. **Confirmados por lectura** (no dependen de ningún modelo):
+   - Cuando la lectura cruza el límite del Decreto (`labels.event_flags` incremental), se crea un `kind='confirmado'`, `audience='operacion'`, uno por episodio.
+   - Se enlaza con el anticipado de producción del mismo episodio, si lo había.
+   - `has_hard_alarm` queda como segunda fuente.
+   - El worker crea los `threshold_events` en vivo (`detected_by='worker'`).
+4. **Cierre de resultados** (`app/modules/alerts/outcomes.py::close_alert_outcomes(db, as_of=<hora del dato>)`) para **todos** los anticipados, de producción y sombra:
+   - `acertado` si un `threshold_event` empieza en `[issued_at, target_to + tolerancia]`, con los minutos de anticipación;
+   - si no, `falsa_alarma`.
+   - Se guardan `model_registry_id`, `role` y `run_mode`.
+   - Los episodios sin aviso previo **de un modelo dado** se calculan por modelo en una vista nueva, `missed_events_by_model_v`. Tiene la misma lógica que `missed_events_v`, pero cruza también por `model_registry_id`.
+5. **Notificaciones:**
+   - Solo `audience='operacion'`, modo real y `run_mode='en_vivo'`, con los niveles de `notify_anticipated_levels` (D3).
+   - **Nunca**: avisos sombra, modo aumentado o reproducción. Se refuerza en `stakeholders/service.py::dispatch_alert_notifications`, que devuelve 0 si `audience != 'operacion'`, y queda cubierto por prueba.
+   - En reproducción se registra "habría notificado a…" sin enviar (Plan 25 F5.2).
+6. **Visibilidad de la sombra:** solo los roles con `models.train` (analista y admin) ven avisos sombra, y solo en el Laboratorio. El operador nunca los ve: no aparecen en Avisos, Inicio, Turno, Informes ni en el asistente.
 
-**Archivos:** nuevo `app/modules/alerts/anticipated.py`. Se modifican `app/modules/alerts/service.py`, `app/modules/forecasting/cycle.py::close_alert_outcomes` (pasa a `app/modules/alerts/outcomes.py` con `as_of`), `app/modules/stakeholders/service.py` y `app/shared/copy.py`.
+**Archivos:** nuevos `app/modules/alerts/anticipated.py`, `app/modules/alerts/outcomes.py` y la vista en la migración de F2. Se modifican `app/modules/alerts/service.py`, `app/modules/stakeholders/service.py`, `app/modules/forecasting/cycle.py` (sale `close_alert_outcomes`), `app/modules/assistant/tools/avisos.py` (filtra `operacion`) y `app/shared/copy.py`.
 **Aceptación:**
-- Al reproducir diciembre de 2025 en real salen avisos anticipados enlazados a su predicción, sin duplicados por episodio.
-- Cada aviso cerrado tiene su resultado.
-- En modo aumentado y en reproducción, `alert_notifications` queda en 0.
+- Al reproducir diciembre de 2025 en real, cada uno de los cinco modelos tiene sus avisos con su resultado.
+- El operador ve solo los de producción.
+- `alert_notifications` = 0 en sombra, aumentado y reproducción.
 **Pruebas:**
-- `tests/unit/test_anticipated_rules.py`: apertura, histéresis, subida de nivel y cierre.
-- `tests/integration/test_anticipated_outcomes.py`: acertado con anticipación, falsa alarma, no avisado.
-- `tests/integration/test_no_notify_replay_aug.py`.
+- `tests/unit/test_anticipated_rules.py`: apertura por rol, histéresis, subida de nivel.
+- `tests/integration/test_anticipated_outcomes.py`: acertado, falsa alarma y no avisado por modelo.
+- `tests/integration/test_shadow_visibility.py`: el operador no ve sombra en ninguna pantalla ni API; el analista sí, en el Laboratorio.
+- `tests/integration/test_no_notify_shadow_replay_aug.py`.
 
 ---
 
@@ -255,86 +302,102 @@ python -m app.workers.inference --variant real --replay --from 2025-10-01 --to 2
 python -m app.workers.inference --variant aumentado --replay --from 2024-01-01 --to 2025-12-31 --speed max
 ```
 
-1. **Reloj simulado:** `sim_now` arranca en `--from` y avanza `speed × tiempo real`. `--speed max` procesa sin esperar, para medir.
-   - El worker trata como "nuevas" solo las lecturas con `tiempo_inicio ≤ sim_now`. Las lecturas ya están en la base: la reproducción **no inserta lecturas** y no toca `gas_readings`.
-2. **Dónde escribe (propuesta, ver D4):**
-   - En el **mismo esquema** de la variante, con `run_mode='reproduccion'` y `inference_run_id`.
-   - Los avisos se crean con `origin='historico'`.
-   - Las pantallas operativas muestran por defecto solo `en_vivo`. El Laboratorio y el filtro "Origen" muestran la reproducción.
+1. **Reloj simulado:** `sim_now` arranca en `--from` y avanza `speed × tiempo real`; `--speed max` no espera.
+   - Solo se tratan como nuevas las lecturas con `tiempo_inicio ≤ sim_now`.
+   - La reproducción **no inserta lecturas**.
+   - Corren **todos los modelos** disponibles, con sus roles del momento.
+2. **Dónde escribe (propuesta, D4):**
+   - En el **mismo esquema** de la variante, con `run_mode='reproduccion'` e `inference_run_id`.
+   - Los avisos llevan `origin='historico'` y se resuelven al cerrar el episodio.
+   - Las pantallas operativas muestran por defecto solo `en_vivo`.
    - Se borra por corrida: `python -m app.workers.inference --delete-replay <run_id>`.
-   - Así las tablas reales **no se contaminan**: todo queda marcado, se puede filtrar y borrar.
-3. **Cursores propios:** cada reproducción usa cursores con `run_mode='reproduccion'` y no mueve los de en vivo.
-4. **Sin fuga:**
-   - Si `--from` es anterior a `train_end + embargo` del modelo, la corrida se niega, salvo con `--allow-in-sample`.
-   - Con ese permiso, las predicciones quedan `in_training_window=true` y no cuentan en las métricas.
-5. **Relación con los avisos históricos actuales** (`backfill_eventos`): son solo confirmados por episodio. Se conservan o se borran según la decisión D5.
-6. **Panel en el Laboratorio** (solo admin): variante, rango, velocidad, iniciar o detener, y progreso a partir de `inference_runs`.
+3. **Cursores propios** (`run_mode='reproduccion'`): no mueven los de en vivo.
+4. **Sin fuga:** se niega si `--from` es anterior a `train_end + embargo` de **algún** modelo, salvo `--allow-in-sample`. Con ese permiso, las predicciones afectadas quedan `in_training_window=true` y no cuentan.
+5. **Avisos históricos actuales** (`backfill_eventos`): ver D5.
+6. **Panel en el Laboratorio** (solo admin): variante, rango, velocidad, modelos, iniciar o detener, y progreso por modelo a partir de `inference_run_models`.
 
-**Archivos:** se modifica `app/workers/inference.py` (opciones de reproducción). Hay una ruta nueva `POST /laboratorio/reproduccion` en `app/modules/dashboard/ui_router.py`, auditada, que lanza el proceso en segundo plano. Plantilla nueva `app/templates/laboratorio/reproduccion.html`. Se reemplaza `app/modules/forecasting/replay.py` (queda como fachada).
+**Archivos:** se modifica `app/workers/inference.py`. Hay una ruta nueva `POST /laboratorio/reproduccion` (auditada) y una plantilla `laboratorio/reproduccion.html`. `forecasting/replay.py` queda como fachada.
 **Aceptación:**
-- Reproducir oct–dic 2025 en real con `--speed max` termina con predicciones para todas las lecturas del rango, avisos anticipados con resultado y métricas por evento iguales (±1 episodio) a las de `train_lab_variants` para el mismo modelo y umbral. Esta es la prueba de que el sistema en vivo y el laboratorio dicen lo mismo.
-- Repetirla no duplica nada.
+- La reproducción de oct–dic 2025 en real con `--speed max` termina con predicciones y avisos con resultado para cada modelo.
+- Las métricas por evento de cada modelo coinciden (±1 episodio) con las de `train_lab_variants` para el mismo modelo, umbral y periodo de prueba. Es la prueba de que en vivo y Laboratorio dicen lo mismo.
+- Repetirla no duplica.
 - Borrarla deja las tablas como estaban.
-**Pruebas:** `tests/integration/test_replay.py` cubre idempotencia, borrado por corrida, negativa por fuga y paridad de métricas en un mini dataset.
+**Pruebas:** `tests/integration/test_replay.py` cubre idempotencia, borrado, negativa por fuga y paridad de métricas por modelo en un mini dataset.
 
 ---
 
-## F6 — Monitoreo y reentrenamiento (solo cuando haga falta)
+## F6 — Comparación en vivo, promoción con un clic y reentrenamiento
 
-1. **Salud del modelo** (`app/workers/model_monitor.py`, una vez al día o al final de cada reproducción). Por variante, versión y `run_mode`, sobre una ventana móvil de 30 días **de datos**:
-   - precisión, recall por evento, F1, anticipación media y mediana, % de lecturas con aviso;
-   - número de episodios;
-   - deriva: PSI de la distribución de `prox_now` y de `dt` entre lecturas contra la referencia del entrenamiento (guardada en `dataset.json`).
-   El resultado se guarda en `model_health`.
-2. **Disparadores de reentrenamiento** (todos configurables):
-   - recall por evento < 0,5 × el de validación durante 2 ventanas;
-   - PSI > 0,2;
-   - % de lecturas con aviso > 2 × el de validación;
-   - calendario (mensual) **solo si hay lecturas nuevas** desde el último `train_end`.
-   Con los datos actuales, que son estáticos, **no se dispara nada**: el reentrenamiento queda a demanda.
-3. **Reentrenamiento** (`scripts/retrain_early_warning.py --variant`):
-   - ventana creciente;
-   - `train_end` = último mes cerrado menos 2 meses; validación = los 2 meses siguientes;
-   - misma tubería de `ml_core/early_warning` (sin fuga, exclusión de copias en aumentado);
-   - registra la versión nueva con alias `candidato`.
-4. **Promoción champion/challenger** (`scripts/promote_early_warning_model.py`, también un botón en el Laboratorio con auditoría). El candidato pasa a `produccion` solo si, **en la misma validación temporal**:
-   - F1 por evento ≥ F1 del campeón + 0,02;
-   - recall por evento no peor;
+1. **Salud por modelo** (`app/workers/model_monitor.py`, una vez al día y al final de cada reproducción):
+   - **Ventana:** por variante, `run_mode` y modelo, sobre una ventana móvil de 30 días **de datos**. Los cinco modelos se calculan sobre los **mismos** episodios, así la comparación es justa.
+   - **Métricas:** precisión, recall por evento, F1, anticipación media y mediana, % de lecturas con aviso y número de episodios.
+   - **Deriva:** PSI de `prox_now` y `dt` contra la referencia del entrenamiento.
+   - El resultado se guarda en `model_health`.
+2. **Propuesta de promoción.** Un modelo en sombra queda **propuesto** si, en la misma ventana y con los mismos episodios, cumple **todas** estas reglas (configurables en `app_settings`, con estos valores de partida):
+   - mínimo **20 episodios** en la ventana, y al menos 2 ventanas seguidas cumpliendo;
+   - F1 por evento ≥ F1 de producción + **0,02**;
+   - recall por evento **nunca menor** que el de producción;
    - anticipación media ≥ 5 min;
-   - % de avisos no mayor que 1,5 × el del campeón.
-   Si no cumple, queda `candidato` con el informe de por qué.
-5. **Vuelta atrás:** `promote --rollback` mueve el alias a la versión anterior. El worker la detecta en el siguiente ciclo (F3.2.1). Las predicciones guardan su versión, así que el histórico no se mezcla.
+   - % de lecturas con aviso ≤ **1,5 ×** el de producción y ≤ 30 % en absoluto. Esto deja fuera a XGBoost y RF tal como están hoy (86–100 %);
+   - sin estado `error` en más del 5 % de sus ciclos.
+   Las propuestas se ven en el Laboratorio con la evidencia: tabla lado a lado y episodios que uno acertó y el otro no.
+3. **Promoción con un clic** (analista o admin, `models.train`, con confirmación):
+   - `POST /laboratorio/modelos/{id}/promover` mueve el alias `produccion` al modelo propuesto, y el anterior pasa a `sombra`, todo en una transacción. Se registra en `model_promotions` y `audit_log`.
+   - El worker lo detecta en el siguiente ciclo.
+   - Las predicciones pasadas conservan el rol que tenían (`role` se fija al predecir).
+   - **Promover sin propuesta** exige que un admin escriba un motivo. Queda marcado `forzada` en la auditoría.
+4. **Vuelta atrás:** `POST /laboratorio/modelos/rollback` devuelve `produccion` al modelo anterior según `model_promotions`.
+5. **Reentrenamiento** (`scripts/retrain_early_warning.py --variant --models`), por disparador:
+   - recall < 0,5 × validación durante 2 ventanas;
+   - PSI > 0,2;
+   - % de avisos > 2 × validación;
+   - mensual si hay lecturas nuevas desde el último `train_end`.
+   Con ventana creciente y la tubería de `ml_core/early_warning` (sin fuga, exclusión de copias en aumentado). La nueva versión entra como `sombra` y compite como cualquier otra. Con los datos de hoy, que son estáticos, es manual.
 
-**Archivos:** nuevos `app/workers/model_monitor.py`, `scripts/retrain_early_warning.py`, `scripts/promote_early_warning_model.py` y `ml_core/early_warning/drift.py`.
+**Archivos:** nuevos `app/workers/model_monitor.py`, `ml_core/early_warning/drift.py`, `ml_core/early_warning/promotion.py` (reglas puras), `scripts/retrain_early_warning.py` y `scripts/promote_early_warning_model.py` (equivalente de línea de comandos). Rutas en `ui_router.py`.
 **Aceptación:**
-- `model_health` se llena después de una reproducción.
-- Un candidato peor no se promueve y el informe dice por qué.
-- El rollback cambia la versión usada en el siguiente ciclo.
-**Pruebas:** `tests/unit/test_promotion_rules.py`, `tests/unit/test_drift_psi.py`, `tests/integration/test_rollback_alias.py` (MLflow `file:` temporal).
+- `model_health` tiene los cinco modelos después de una reproducción.
+- Un sombra peor no queda propuesto y la pantalla dice qué regla no cumplió.
+- La promoción y la vuelta atrás cambian el modelo que avisa en el siguiente ciclo, sin tocar el histórico.
+- Un operador recibe 403 en esas rutas.
+**Pruebas:**
+- `tests/unit/test_promotion_rules.py`: cada regla por separado, mínimo de episodios, recall que no baja.
+- `tests/unit/test_drift_psi.py`.
+- `tests/integration/test_promote_rollback.py`: MLflow `file:` temporal, índice único, auditoría y 403 para operador.
 
 ---
 
 ## F7 — Pantallas
 
-**Operación** (lenguaje natural, `copy.py`):
-1. **Avisos:** filtro "Tipo" (anticipado o confirmado) y filtro "Origen" (en vivo o reproducción e histórico). El detalle de un anticipado muestra:
+**Operación** (lenguaje natural, `copy.py`). Solo usan `audience='operacion'`:
+1. **Avisos:** filtro "Tipo" (anticipado o confirmado) y filtro "Origen". El detalle de un anticipado muestra:
    - "Lo que veíamos venir": hora, nivel esperado y ventana;
    - "Qué pasó": se cumplió a los N minutos, no se cumplió, o pendiente;
    - "Qué hacer".
-2. **Inicio / Estado:** el bloque "Lo que viene" usa la última predicción guardada por equipo y gas. Si tiene más de `inference_max_lag_minutes` dice "Sin datos recientes", nunca un valor viejo como si fuera actual.
-3. **Revisar un turno** (Plan 25): incluye los anticipados de la reproducción con su resultado.
+2. **Inicio / Estado:** "Lo que viene" usa la última predicción **del modelo de producción** por equipo y gas. Si tiene más de `inference_max_lag_minutes` dice "Sin datos recientes".
+3. **Revisar un turno:** incluye los anticipados de producción de la reproducción con su resultado.
 
-**Laboratorio** (técnico):
-4. **Predicciones guardadas** (`/laboratorio/predicciones`):
-   - por equipo y gas, gráfico ECharts de la cercanía real contra el puntaje y el umbral, con los avisos y episodios marcados;
-   - tabla paginada de `early_warning_predictions` con versión de modelo y `run_mode`.
-5. **Salud del modelo** (`/laboratorio/salud`): serie de `model_health` por versión, disparadores activos, campeón y candidato, y botones de promover y volver atrás (solo admin).
-6. **Reproducción** (`/laboratorio/reproduccion`): F5.6.
-7. Todas las pantallas funcionan en los dos modos y muestran la banda en aumentado (Plan 17.9.2).
+**Laboratorio** (técnico; analista y admin):
+4. **Comparación en vivo** (`/laboratorio/modelos-en-vivo`):
+   - tabla de los cinco modelos con rol, versión, estado del último ciclo (ok / error / no disponible), precisión, recall, F1, anticipación, % de avisos y episodios, en la ventana elegida;
+   - columna "frente a producción" con la diferencia;
+   - propuesta de promoción con sus reglas cumplidas o no, y botones Promover y Volver atrás con confirmación.
+   - Selector de modo real/aumentado (Plan 17.9.2) y de `run_mode`.
+5. **Predicciones guardadas** (`/laboratorio/predicciones`):
+   - por equipo y gas, gráfico ECharts de la cercanía real contra el puntaje de cada modelo (series que se pueden prender y apagar) y su umbral;
+   - avisos de producción y sombra marcados con forma distinta, no solo con color;
+   - episodios reales sombreados;
+   - tabla paginada de `early_warning_predictions`.
+6. **Avisos sombra** (`/laboratorio/avisos-sombra`): lista filtrable por modelo, con su resultado.
+7. **Reproducción** (`/laboratorio/reproduccion`): F5.6.
+8. Todas funcionan en los dos modos, con la banda en aumentado.
 
-**Archivos:** plantillas nuevas en `app/templates/laboratorio/`, rutas en `ui_router.py`, y en `copy.py` los bloques `LAB_PREDICCIONES`, `LAB_SALUD`, `LAB_REPRODUCCION` y `ALERT_OUTCOME_TEXT`. CSS solo con tokens de `tokens.css`.
-**Aceptación:** las pruebas de render pasan en los dos modos. La guardia de textos literales y la de términos prohibidos en operación siguen en verde.
-**Pruebas:** se amplía `tests/integration/test_data_variant.py::MAIN_PAGES` y se agrega `tests/ui/test_anticipated_detail.py`.
+**Archivos:** plantillas nuevas en `app/templates/laboratorio/`, rutas en `ui_router.py`, y en `copy.py` los bloques `LAB_MODELOS_EN_VIVO`, `LAB_PREDICCIONES`, `LAB_AVISOS_SOMBRA`, `LAB_REPRODUCCION` y `ALERT_OUTCOME_TEXT`. CSS solo con tokens.
+**Aceptación:**
+- Render en los dos modos.
+- Las guardias de textos literales y términos prohibidos siguen en verde.
+- Un operador no puede abrir las páginas del Laboratorio ni ver avisos sombra.
+**Pruebas:** se amplía `tests/integration/test_data_variant.py::MAIN_PAGES`. Nuevas: `tests/ui/test_anticipated_detail.py` y `tests/ui/test_lab_live_models.py`.
 
 ---
 
@@ -343,20 +406,22 @@ python -m app.workers.inference --variant aumentado --replay --from 2024-01-01 -
 | Fase | Depende de | Duración estimada | Resultado visible |
 |---|---|---|---|
 | F0 | — | 0,5 día | Web sin scheduler, rejilla útil |
-| F1 | F0 | 1,5 días | Modelo v1 en MLflow con alias `produccion` (real y aumentado) |
-| F2 | F1 | 0,5 día | Tablas en los dos esquemas |
-| F3 | F2 | 2 días | Worker guardando predicciones de forma continua |
-| F4 | F3 | 2 días | Avisos anticipados con resultado |
-| F5 | F4 | 1,5 días | Reproducción 2023–2025 en real y aumentado |
-| F6 | F5 | 1,5 días | Salud del modelo, champion/challenger, rollback |
-| F7 | F4–F6 | 2 días | Pantallas |
+| F1 | F0 | 3,5 días | 5 modelos por variante en MLflow con paridad; worker TF aparte |
+| F2 | F1 | 1 día | Tablas en los dos esquemas, índice único de producción |
+| F3 | F2 | 3 días | Worker con todos los modelos, fallos aislados, costo medido |
+| F4 | F3 | 2,5 días | Avisos de producción y sombra con resultado |
+| F5 | F4 | 1,5 días | Reproducción con paridad por modelo |
+| F6 | F5 | 2,5 días | Comparación en vivo, promoción con un clic, rollback |
+| F7 | F4–F6 | 3 días | Pantallas |
+| **Total** | | **≈ 17,5 días** | (el plan solo con ETS era ≈ 11) |
 
 **Comando de demostración al cierre:**
 ```text
-python scripts/register_early_warning_model.py --variant real --model ets
-python scripts/register_early_warning_model.py --variant aumentado --model ets
-python -m app.workers.inference --variant real --replay --from 2025-10-01 --to 2025-12-31 --speed max
-python -m app.workers.inference --variant aumentado --replay --from 2025-10-01 --to 2025-12-31 --speed max
+python scripts/register_early_warning_models.py --variant real --models all
+python scripts/register_early_warning_models.py --variant aumentado --models all
+docker compose up -d inference-real inference-real-tf
+python -m app.workers.inference --variant real --replay --from 2025-10-01 --to 2025-12-31 --speed max --models all
+python -m app.workers.inference --variant aumentado --replay --from 2025-10-01 --to 2025-12-31 --speed max --models all
 python -m app.workers.model_monitor --variant real
 python -m app.workers.model_monitor --variant aumentado
 python scripts/verify.py --fast
@@ -364,12 +429,12 @@ python scripts/verify.py --fast
 
 **Definición de terminado del Plan 36:**
 - [ ] F0: sin pronóstico en el proceso web; rejilla corregida.
-- [ ] F1: puntuador incremental con paridad exacta al lote; versión en el Model Registry con alias; caché local.
-- [ ] F2: migración en los dos esquemas, reversible.
-- [ ] F3: worker con candado, cursor, commit por serie, sin relleno, idempotente.
-- [ ] F4: anticipados desde predicciones, con histéresis, enlace al cruce real y resultados; sin notificaciones en aumentado ni en reproducción.
-- [ ] F5: reproducción con paridad de métricas contra el Laboratorio; borrado por corrida.
-- [ ] F6: `model_health`, disparadores, promoción con reglas y rollback.
+- [ ] F1: cinco modelos con contrato común, paridad exacta al lote, registrados con alias (uno en `produccion` por variante); LSTM en worker propio u "no disponible".
+- [ ] F2: migración en los dos esquemas, reversible; la sombra no se filtra a operación (guardia).
+- [ ] F3: worker con candado por grupo, cursor por modelo, commit por modelo, sin relleno, idempotente; costo por ciclo medido.
+- [ ] F4: avisos de producción y sombra con histéresis y resultado; solo producción notifica; sin notificaciones en sombra, aumentado ni reproducción.
+- [ ] F5: reproducción con paridad de métricas por modelo contra el Laboratorio; borrado por corrida.
+- [ ] F6: `model_health` por modelo, propuesta con reglas, promoción con un clic, rollback y auditoría.
 - [ ] F7: pantallas en los dos modos; textos en `copy.py`.
 - [ ] `verify.py --fast` y las pruebas nuevas en verde; bitácora actualizada.
 
@@ -377,14 +442,14 @@ python scripts/verify.py --fast
 
 ## 9. Riesgos
 
-1. **Falsas alarmas y episodios sin aviso.** Con el campeón ETS de hoy (P 0,535, R 0,176 en prueba), cerca de la mitad de los anticipados no se cumplen y más de 8 de cada 10 episodios llegan sin aviso previo.
-   - Mitigación: los **confirmados por lectura siguen siendo la defensa principal**; los anticipados se presentan como "posibilidad", con su acierto histórico visible; solo se notifican los niveles de `notify_anticipated_levels`.
-   - Este plan da la infraestructura para medir y mejorar, no la mejora.
-2. **XGBoost y RF avisan casi siempre** (86–100 % de las lecturas). Promoverlos inundaría la pantalla. Las reglas de F6.4 lo impiden: tope de % de avisos.
-3. **Datos de detectores portátiles, irregulares y con huecos.** El "en vivo" depende de que lleguen archivos a la bandeja. Sin datos nuevos, el sistema solo se ve funcionar en reproducción.
-4. **LSTM en el worker:** TensorFlow pesa más de 500 MB y en Windows tiene el problema de orden de importación. Aislarlo en una imagen aparte si se elige (D1).
-5. **MLflow con sqlite:** sirve para una máquina. Con despliegue (Plan 09) pasa a PostgreSQL. La caché local cubre las caídas.
-6. **Modo aumentado:** las copias de meses reales no aportan información nueva (Plan 17.9.2). Su modelo es para comparar, no para operar.
+1. **Ningún modelo cumple las metas hoy.** Con el ETS (P 0,535, R 0,176 en prueba), cerca de la mitad de los anticipados no se cumplen y más de 8 de cada 10 episodios llegan sin aviso. La sombra sirve para **medir** quién mejora en vivo, no garantiza que alguno mejore. Los confirmados por lectura siguen siendo la defensa principal.
+2. **XGBoost y RF avisan casi siempre** (86–100 % de las lecturas). En sombra no molestan al operador, pero llenan `alerts` de avisos sombra. La regla de % de avisos (F6.2) impide promoverlos. Si el volumen molesta, se limitan a un aviso sombra por episodio (ya incluido) y se puede apagar un modelo de la sombra.
+3. **Costo y entorno de la LSTM:** TensorFlow pesa más de 500 MB, no está en el `.venv` y en Windows tiene el problema de orden de importación. Por eso va en un worker aparte y opcional. Sin él, la comparación es de cuatro modelos y la pantalla lo dice.
+4. **Volumen:** cinco modelos multiplican por 5 las predicciones (≈ 750.000 filas por reproducción completa en aumentado). Hacen falta índices y, si crece, partición por mes (D9).
+5. **Comparación justa:** todos los modelos deben ver las mismas lecturas, los mismos episodios y la misma histéresis. Si un modelo estuvo caído, sus métricas se calculan solo sobre los episodios en que estuvo disponible, y la pantalla muestra la cobertura.
+6. **Datos de detectores portátiles, irregulares y con huecos.** Sin archivos nuevos en la bandeja, el "en vivo" solo se ve en reproducción.
+7. **MLflow con sqlite** sirve para una máquina. En despliegue (Plan 09) pasa a PostgreSQL. La caché local cubre las caídas.
+8. **Modo aumentado:** las copias de meses reales no aportan información nueva (Plan 17.9.2). Sus modelos son para comparar, no para operar.
 
 ---
 
@@ -392,14 +457,17 @@ python scripts/verify.py --fast
 
 | # | Decisión | Opciones | Recomendación |
 |---|---|---|---|
-| D1 | Modelo inicial en `produccion` | ETS (liviano, P 0,535, R 0,18) / LSTM (F1 0,307, R 0,47, pesado) | **ETS** como campeón inicial; LSTM como candidato para la primera prueba champion/challenger |
-| D2 | Un campeón por variante o uno solo | `vigia-aviso-real` y `vigia-aviso-aumentado` separados / uno compartido | **Separados**, para comparar sin mezclar |
-| D3 | Qué anticipados se notifican en vivo | ninguno / actuar y evacuar / todos | **Actuar y evacuar**; vigilar solo en pantalla |
-| D4 | Dónde escribe la reproducción del modo real | mismo esquema con `run_mode` y borrado por corrida / esquema aparte `reproduccion` | **Mismo esquema, marcado**: más simple y filtrable; el esquema aparte duplica tablas otra vez |
-| D5 | Avisos históricos de `backfill_eventos` | conservar junto a la reproducción / borrarlos cuando la reproducción esté lista | **Borrarlos** al cerrar F5: la reproducción produce anticipados y confirmados con su resultado |
-| D6 | Frecuencia del worker | cada 6 min (ciclo) / por evento (al terminar cada carga del ETL) | **6 min**, más un disparo inmediato al terminar el ETL de la bandeja |
-| D7 | Calendario de reentrenamiento | mensual con datos nuevos / solo por disparador / solo manual | **Por disparador + mensual si hay datos nuevos**; con los datos actuales, manual |
-| D8 | ¿Correr el worker aumentado siempre? | servicio fijo / solo bajo demanda | **Bajo demanda** (perfil de compose), para no gastar recursos |
+| D1 | Qué modelo **arranca** en producción (los otros cuatro en sombra) | ETS / persistencia / LSTM / XGBoost / RF | **ETS**: el de mejor precisión y avisos acotados (10 %). La LSTM (F1 0,307) es la candidata natural a ganarle en sombra |
+| D2 | Un juego de modelos por variante o compartido | separados / compartidos | **Separados** (`vigia-aviso-real-*` y `vigia-aviso-aumentado-*`) |
+| D3 | Qué anticipados de producción se notifican en vivo | ninguno / actuar y evacuar / todos | **Actuar y evacuar**; vigilar solo en pantalla |
+| D4 | Dónde escribe la reproducción del modo real | mismo esquema con `run_mode` y borrado por corrida / esquema aparte | **Mismo esquema, marcado** |
+| D5 | Avisos históricos de `backfill_eventos` | conservar / borrar al cerrar F5 | **Borrarlos** al cerrar F5 |
+| D6 | Frecuencia del worker | cada 6 min / por evento del ETL | **6 min**, más un disparo al terminar el ETL de la bandeja |
+| D7 | Calendario de reentrenamiento | mensual con datos nuevos / por disparador / manual | **Por disparador + mensual con datos nuevos**; con los datos de hoy, manual |
+| D8 | Workers del modo aumentado y worker TF | siempre / bajo demanda | **Bajo demanda** (perfiles de compose) |
+| D9 | Promoción | propuesta automática + clic humano / automática sin intervención | **Propuesta + clic** de analista o admin; nunca automática en seguridad minera |
+| D10 | Reglas de promoción | valores de F6.2 (20 episodios, +0,02 F1, recall no menor, ≤ 1,5× avisos) / otros | Los de F6.2, ajustables en `app_settings` |
+| D11 | ¿Se apaga algún modelo de la sombra? | correr los 5 / excluir XGBoost y RF hasta recalibrarlos | **Correr los 5**: es la forma de ver en vivo cómo se comportan; se apaga uno solo si el volumen molesta |
 
 ---
 
@@ -414,9 +482,13 @@ fase por fase (F0 → F7), en bucle:
 4. Registra en planes/BITACORA_BUCLE.md: paso, archivos, resultado, decisiones.
 5. Al cerrar cada fase, revisa su criterio de aceptación punto por punto.
 Contexto: CONTEXTO_SISTEMA.md, planes 17, 25 y este (manda este en inferencia y avisos anticipados).
-Reglas: el worker nunca entrena; sin relleno con 0.0; sin fuga (train_end + embargo < issued_at);
-hora del dato, no del reloj; un solo punto de variante (app/core/data_variant.py); modo aumentado y
-reproducción nunca notifican; nunca Base.metadata.create_all (solo Alembic); textos en copy.py;
-CSS solo con tokens; no borrar corridas de mlruns. Usa las decisiones D1–D8 que Alejo haya fijado.
-Prohibido desactivar o saltar pruebas para pasar.
+Reglas: el worker nunca entrena; TODOS los modelos (persistencia, ETS, XGBoost, RF, LSTM) predicen y se
+guardan con modelo+versión+rol; solo el alias «produccion» (uno por variante) avisa a operación y notifica;
+los de sombra solo los ve analista/admin y nunca notifican; fallos aislados por modelo; LSTM en worker
+con TensorFlow aparte o "no disponible", nunca un respaldo con su nombre; paridad lote = en vivo
+obligatoria; sin relleno con 0.0; sin fuga (train_end + embargo < issued_at); hora del dato; un solo
+punto de variante (app/core/data_variant.py); modo aumentado y reproducción nunca notifican; promoción
+solo con las reglas de F6 y clic humano, con auditoría y rollback; nunca Base.metadata.create_all
+(solo Alembic); textos en copy.py; CSS solo con tokens; no borrar corridas de mlruns.
+Usa las decisiones D1–D11 que Alejo haya fijado. Prohibido desactivar o saltar pruebas para pasar.
 ```
