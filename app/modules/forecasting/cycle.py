@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
 import pandas as pd
 from sqlalchemy.orm import Session
 
@@ -30,8 +31,9 @@ def load_production_forecaster():
     if not marker.exists():
         return None
     try:
-        from ml_core.forecasting.adapters import make_forecaster
         import json
+
+        from ml_core.forecasting.adapters import make_forecaster
 
         meta = json.loads(marker.read_text(encoding="utf-8"))
         key = meta.get("model", "persistencia")
@@ -108,13 +110,14 @@ def _context_for_sensor(db: Session, sensor: Sensor, spec: ProblemSpec) -> pd.Da
         .limit(spec.lookback)
         .all()
     )
-    if grid:
+    usable = [g for g in grid if g.value is not None]
+    if usable:
         df = pd.DataFrame(
             {
-                "sensor_code": [sensor.code] * len(grid),
-                "ts": [g.ts for g in grid],
-                "value": [g.value for g in grid],
-                "gas": [sensor.gas_type] * len(grid),
+                "sensor_code": [sensor.code] * len(usable),
+                "ts": [g.ts for g in usable],
+                "value": [g.value for g in usable],
+                "gas": [sensor.gas_type] * len(usable),
             }
         )
         return to_long(df)
@@ -139,9 +142,7 @@ def _context_for_sensor(db: Session, sensor: Sensor, spec: ProblemSpec) -> pd.Da
 def run_cycle(db: Session, *, limit: int = 200) -> dict[str, int]:
     spec = _spec_from_settings()
     model = load_production_forecaster()
-    production = (
-        db.query(ModelRegistry).filter(ModelRegistry.status == "production").first()
-    )
+    production = db.query(ModelRegistry).filter(ModelRegistry.status == "production").first()
     sensors = db.query(Sensor).filter(Sensor.is_active.is_(True)).limit(limit).all()
     n_fc, n_alert = 0, 0
     for sensor in sensors:
@@ -154,17 +155,21 @@ def run_cycle(db: Session, *, limit: int = 200) -> dict[str, int]:
         )
         last_value = None if last is None else float(last.leyendo)
         result = infer_sensor(
-            ctx if not ctx.empty else pd.DataFrame({"unique_id": [sensor.code], "ds": [datetime.now(timezone.utc)], "y": [last_value or 0.0]}),
+            ctx
+            if not ctx.empty
+            else pd.DataFrame({"unique_id": [sensor.code], "ds": [datetime.now(UTC)], "y": [last_value or 0.0]}),
             spec,
             gas=sensor.gas_type or "CH4",
             model=model,
             last_value=last_value,
         )
         if production is not None and result.quantiles:
-            issued = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+            issued = datetime.now(UTC).replace(second=0, microsecond=0)
             persist_forecast(db, sensor_id=sensor.id, model_id=production.id, issued_at=issued, result=result)
             n_fc += 1
-        if last is not None and (result.kind == "confirmado" or result.status_level in {"vigilar", "actuar", "evacuar"}):
+        if last is not None and (
+            result.kind == "confirmado" or result.status_level in {"vigilar", "actuar", "evacuar"}
+        ):
             fc = None
             if production is not None:
                 fc = (
@@ -181,7 +186,7 @@ def run_cycle(db: Session, *, limit: int = 200) -> dict[str, int]:
 
 
 def close_alert_outcomes(db: Session, *, k_max_min: int = 18, tolerance_min: int = 12) -> int:
-    cutoff = datetime.now(timezone.utc) - timedelta(minutes=k_max_min + tolerance_min)
+    cutoff = datetime.now(UTC) - timedelta(minutes=k_max_min + tolerance_min)
     pending = (
         db.query(Alert)
         .outerjoin(AlertOutcome, AlertOutcome.alert_id == Alert.id)
@@ -211,7 +216,7 @@ def close_alert_outcomes(db: Session, *, k_max_min: int = 18, tolerance_min: int
                 outcome=outcome,
                 event_id=event.id if event is not None else None,
                 lead_minutes=lead,
-                evaluated_at=datetime.now(timezone.utc),
+                evaluated_at=datetime.now(UTC),
             )
         )
         n += 1

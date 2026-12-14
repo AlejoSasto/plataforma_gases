@@ -30,11 +30,14 @@ def e6_grid(
         ts = pd.to_datetime(g[time_col], utc=True)
         if ts.empty:
             continue
-        start = ts.min().floor(freq)
-        end = ts.max()
+        # El paso es el inicio del intervalo (floor), no el instante exacto.
+        # Si hay varias lecturas en el mismo paso, queda la última.
+        buckets = ts.dt.floor(freq)
+        series = pd.Series(g[value_col].to_numpy(dtype=float), index=buckets)
+        series = series.groupby(level=0).last()
+        start = series.index.min()
+        end = series.index.max()
         grid = pd.date_range(start=start, end=end, freq=freq, tz="UTC")
-        series = pd.Series(g[value_col].to_numpy(dtype=float), index=ts)
-        series = series[~series.index.duplicated(keep="first")]
         original = series.reindex(grid)
         filled = original.ffill(limit=int(max_impute_steps))
         is_imputed = original.isna() & filled.notna()

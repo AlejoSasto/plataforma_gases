@@ -179,3 +179,12 @@ Promoción pedida: no.
 - verify: `python scripts/verify.py --plan 26` → 16 passed. La prueba `@live_llm` queda fuera de ese marcador. `pytest -m plan18` → 10 passed.
 - Pendiente humano: capturas reales dentro del manual, autorización de la empresa o modelo local, y crear el rol `vigia_assistant_ro` en el servidor.
 
+## 2026-12-13 · Plan 36 · F0 higiene previa
+
+- El arranque web ya no llama a `start_forecast_scheduler`. Si `prediction_job_enabled=true`, el proceso falla y dice que la inferencia corre en el worker. `scheduler.py` y `run_cycle` se quedan hasta que F3 esté en verde.
+- La rejilla de 6 min agrupa con `floor` y se queda con la última lectura del paso; el relleno sigue limitado a 3 pasos. `_context_for_sensor` ya no usa una rejilla sin valores: cae a las lecturas.
+- Ajustes nuevos: `inference_interval_seconds=360`, `inference_batch_readings=5000`, `inference_max_lag_minutes=30`, `notify_anticipated_levels=actuar,evacuar` (D3, recomendación del plan).
+- Pruebas en el contenedor: `test_e6_grid_floor`, `test_etl_pipeline` y `test_no_web_scheduler` → 8 passed. `ruff` de los archivos tocados en verde.
+- Pendiente de F0: no se regeneró `reading_grid` en la base (`scripts/rebuild_grid.py --persist` ni el esquema aumentado). El criterio de más de 10.000 pasos con valor queda sin medir en la base.
+- Siguiente: F1, modelos de aviso anticipado con contrato común y registro en MLflow.
+

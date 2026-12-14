@@ -5,19 +5,19 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.core.config import settings
+from app.core.csrf import CsrfMiddleware, SecurityHeadersMiddleware
+from app.core.data_variant import BATCH_ENV
 from app.core.logging import setup_logging
+from app.core.variant_middleware import DataVariantMiddleware
 from app.modules.alerts.router import router as alerts_router
 from app.modules.assistant.router import router as assistant_router
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
+from app.modules.catalog.router import router as catalog_router
 from app.modules.dashboard.api_router import router as dashboard_api_router
 from app.modules.dashboard.ui_router import router as ui_router
-from app.modules.catalog.router import router as catalog_router
 from app.modules.forecasting.router import router as forecasting_router
-from app.modules.forecasting.scheduler import (
-    shutdown_forecast_scheduler,
-    start_forecast_scheduler,
-)
 from app.modules.ml_training.router import router as ml_router
 from app.modules.reports.router import router as reports_router
 from app.modules.roles_permissions.router import router as roles_router
@@ -28,9 +28,6 @@ from app.modules.sensors_ingestion.scheduler import (
 )
 from app.modules.stakeholders.router import router as stakeholders_router
 from app.modules.users.router import router as users_router
-from app.core.csrf import CsrfMiddleware, SecurityHeadersMiddleware
-from app.core.data_variant import BATCH_ENV
-from app.core.variant_middleware import DataVariantMiddleware
 from app.shared.exceptions import AppError, NotFoundError, UnauthorizedError
 from app.shared.templating import make_templates
 
@@ -68,8 +65,11 @@ app.include_router(reports_router)
 
 @app.on_event("startup")
 def _startup() -> None:
+    if settings.prediction_job_enabled:
+        raise RuntimeError(
+            "prediction_job_enabled no arranca el pronóstico dentro de la aplicación. La inferencia corre en el worker."
+        )
     start_inbox_scheduler()
-    start_forecast_scheduler()
     try:
         from app.core.database import SessionLocal
         from app.modules.catalog.service import hydrate_gas_catalog
@@ -92,7 +92,6 @@ def _startup() -> None:
 @app.on_event("shutdown")
 def _shutdown() -> None:
     shutdown_inbox_scheduler()
-    shutdown_forecast_scheduler()
 
 
 def _wants_html(request: Request) -> bool:
