@@ -19,7 +19,7 @@ GAS_CATALOG: dict[str, GasInfo] = {
     "CH4": GasInfo("CH4", "Metano (CH₄)", "%vol", thesis_priority=True),
     "CO": GasInfo("CO", "Monóxido de carbono (CO)", "ppm", thesis_priority=True),
     "H2S": GasInfo("H2S", "Sulfuro de hidrógeno (H₂S)", "ppm", thesis_priority=True),
-    "CO2": GasInfo("CO2", "Dióxido de carbono (CO₂)", "%vol"),
+    "CO2": GasInfo("CO2", "Dióxido de carbono (CO₂)", "ppm"),
     "O2": GasInfo("O2", "Oxígeno (O₂)", "%vol"),
     "NO2": GasInfo("NO2", "Dióxido de nitrógeno (NO₂)", "ppm"),
     "UNKNOWN": GasInfo("UNKNOWN", "Gas no identificado", ""),

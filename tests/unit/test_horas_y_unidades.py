@@ -11,10 +11,14 @@ from app.modules.dashboard.tablero_service import _closeness, _parse_bound
 from app.modules.reports.generator import _local, _when
 from app.modules.reports.pdf_theme import count_step
 from app.modules.sensors_ingestion.query import _bucket
+from app.modules.sensors_ingestion.service import _official_unit, _official_value
 from app.shared.formatting import format_datetime_short, format_system_time
 from app.shared.freshness import humanize_age
+from app.shared.gas_catalog import gas_info
 from app.shared.limits import canonical_factor
 from app.shared.templating import make_templates
+from ml_core.domain.thresholds import THRESHOLD_SEED
+from ml_core.domain.units import canonical_unit, to_canonical
 
 UTC_AFTERNOON = datetime(2026, 12, 29, 13, 5, tzinfo=timezone.utc)
 
@@ -76,3 +80,17 @@ def test_boton_de_envio_tiene_un_solo_type(call: str) -> None:
     ).render()
     assert html.count("type=") == 1
     assert 'type="submit"' in html
+
+
+def test_carga_guarda_la_unidad_del_decreto() -> None:
+    assert to_canonical(0.51, gas_code="CO2", unit="%vol") == (5100.0, "ppm")
+    assert to_canonical(61, gas_code="CH4", unit="%lel") == (3.05, "%vol")
+    assert _official_value(3.0, "CO2", "%vol") == 30_000.0
+    assert _official_unit("CO2", "%vol") == "ppm"
+    # Una unidad que no se reconoce se conserva: es mejor que inventar una conversión.
+    assert (_official_value(7.0, "CO", "mg/m3"), _official_unit("CO", "mg/m3")) == (7.0, "mg/m3")
+
+
+def test_catalogo_y_limites_usan_la_misma_unidad() -> None:
+    for spec in THRESHOLD_SEED:
+        assert spec.unit == canonical_unit(spec.gas_code) == gas_info(spec.gas_code).unit_default

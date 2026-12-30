@@ -50,16 +50,17 @@ def backfill(db) -> dict[str, int]:  # type: ignore[no-untyped-def]
         raise RuntimeError("un aviso histórico no se notifica")
     sensors = {s.id: s for s in db.query(Sensor).all()}
     done = {
-        (a.sensor_id, a.level, a.created_at)
-        for a in db.query(Alert.sensor_id, Alert.level, Alert.created_at).filter(
-            Alert.origin == ORIGIN, Alert.closed_by == MARKER
-        )
+        (a.sensor_id, a.level, a.created_at): a
+        for a in db.query(Alert).filter(Alert.origin == ORIGIN, Alert.closed_by == MARKER)
     }
-    created = skipped = 0
+    seen: set[tuple[int, str, object]] = set()
+    created = skipped = refreshed = 0
     for ev in db.query(ThresholdEvent).order_by(ThresholdEvent.started_at, ThresholdEvent.id):
-        if (ev.sensor_id, ev.level, ev.started_at) in done:
+        key = (ev.sensor_id, ev.level, ev.started_at)
+        if key in seen:
             skipped += 1
             continue
+        seen.add(key)
         sensor = sensors.get(ev.sensor_id)
         if sensor is None:
             continue
@@ -73,6 +74,14 @@ def backfill(db) -> dict[str, int]:  # type: ignore[no-untyped-def]
         gas = sensor.gas_type or ev.gas_code
         peak = "" if ev.peak_value is None else f"{float(ev.peak_value):g}"
         message = f"Riesgo {ev.level} en sensor {sensor.code} ({gas}): pico={peak} {unit}".strip()
+        existing = done.get(key)
+        if existing is not None:
+            skipped += 1
+            if existing.message != message:
+                # El episodio se recalculó (p. ej. cambió la unidad): mismo aviso, cifra al día.
+                existing.message = existing.plain_message = message
+                refreshed += 1
+            continue
         rec = recommendation_for_gas(gas)
         status = "resuelta"
         if historic_presented_as_open(ORIGIN, status):
@@ -97,10 +106,9 @@ def backfill(db) -> dict[str, int]:  # type: ignore[no-untyped-def]
                 closed_by=MARKER,
             )
         )
-        done.add((ev.sensor_id, ev.level, ev.started_at))
         created += 1
     db.flush()
-    return {"created": created, "already_present": skipped}
+    return {"created": created, "already_present": skipped, "refreshed": refreshed}
 
 
 def delete(db) -> int:  # type: ignore[no-untyped-def]

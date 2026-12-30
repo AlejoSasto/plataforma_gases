@@ -1,8 +1,8 @@
 """Límites de un gas expresados en la misma unidad en que mide el equipo.
 
-El catálogo guarda los límites en la unidad canónica del gas (CO₂ en ppm, CH₄ en
-%vol), pero los equipos pueden reportar en otra (CO₂ en %vol, CH₄ en %LEL). Para
-dibujar o comparar hay que llevar ambos a la misma escala.
+Lecturas y límites se guardan en la unidad del Decreto 1886 (CO₂ en ppm, CH₄ en
+%vol). La conversión cubre bases que aún no han pasado la migración a8c9d0e1f2b3,
+con equipos en otra unidad (CO₂ en %vol, CH₄ en %LEL).
 """
 
 from __future__ import annotations

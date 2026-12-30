@@ -56,26 +56,17 @@ def _readings_frame(db) -> pd.DataFrame:  # type: ignore[no-untyped-def]
 
 
 def _align_with_public(db) -> dict[str, int]:  # type: ignore[no-untyped-def]
-    """Deja las lecturas en las mismas unidades y columnas que el modo real.
+    """Completa value_canonical en lecturas cargadas antes de que el ETL la llenara.
 
-    El ETL actual pasa CO2 a ppm, pero public.gas_readings (y los límites que usa
-    la plataforma) guardan CO2 en %vol; además el ETL no llena value_canonical.
-    Se convierte CO2 ppm -> %vol (/10 000) y value_canonical = leyendo, como en public.
+    Las unidades ya son las oficiales en ambos modos (migración a8c9d0e1f2b3).
     """
     from app.core import data_variant as dv
 
-    co2 = db.execute(
-        text(
-            f"UPDATE {dv.AUG_SCHEMA}.gas_readings g SET leyendo = g.leyendo / 10000.0, unidad = '%vol' "
-            f"FROM {dv.AUG_SCHEMA}.sensors s WHERE s.id = g.sensor_id AND s.gas_type = 'CO2' "
-            "AND g.unidad = 'ppm'"
-        )
-    ).rowcount
     canon = db.execute(
         text(f"UPDATE {dv.AUG_SCHEMA}.gas_readings SET value_canonical = leyendo WHERE value_canonical IS NULL")
     ).rowcount
     db.commit()
-    return {"co2_ppm_a_vol": int(co2), "value_canonical": int(canon)}
+    return {"value_canonical": int(canon)}
 
 
 def _copy_grid(db, grid: pd.DataFrame) -> int:  # type: ignore[no-untyped-def]

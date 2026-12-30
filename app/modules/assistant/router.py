@@ -9,6 +9,7 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
 from app.core.rate_limit import too_many
@@ -71,7 +72,8 @@ async def preguntar(request: Request, db: DbSession) -> JSONResponse:
         return _offline()
     messages = [item.model_dump() for item in body.messages]
     try:
-        result = run_turn(db, user, messages, provider=provider)
+        # Un turno puede tardar un minuto: en el hilo principal congelaría la app entera.
+        result = await run_in_threadpool(run_turn, db, user, messages, provider=provider)
     except TurnFailure as exc:
         return JSONResponse({"error": exc.message}, status_code=exc.status)
     result.pop("grounded", None)

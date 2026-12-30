@@ -88,11 +88,14 @@ def e5_load(
             continue
         seen_keys.add(key)
         val = float(row.get("value_canonical") if pd.notna(row.get("value_canonical")) else row["Leyendo"])
+        unit = str(row.get("unit_canonical") or row.get("Unidad") or "") or None
         batch.append(
             {
                 "sensor_id": sensor.id,
                 "leyendo": val,
-                "unidad": str(row.get("unit_canonical") or row.get("Unidad") or "") or None,
+                "unidad": unit,
+                "value_canonical": val,
+                "unit_canonical": unit,
                 "stel_max": None,
                 "twa_max": None,
                 "alarma": str(row["Alarma"]) if "Alarma" in row and pd.notna(row.get("Alarma")) else None,

@@ -68,7 +68,7 @@
   <div class="col min-w-0">{{ metric_big(kpis.avisos, copy.TABLERO_UI.avisos, "") }}</div>
   <div class="col min-w-0">
     {% set pico = kpis.pico %}
-    {{ metric_big((pico.valor ~ ' ' ~ (pico.unidad or '')) if pico and pico.valor is not none else '—', copy.TABLERO_UI.pico, (pico.gas if pico else '')) }}
+    {{ metric_big((copy.number_es(pico.valor) ~ ' ' ~ (pico.unidad or '')) if pico and pico.valor is not none else '—', copy.TABLERO_UI.pico, (pico.gas if pico else '')) }}
   </div>
   <div class="col min-w-0">{{ metric_big(kpis.avisos_por_nivel.get('evacuar', 0), copy.RESUMEN_UI.kpi_evacuar, "") }}</div>
 </div>

@@ -54,14 +54,14 @@ def to_canonical(
         if u in {"%vol", "%v/v", "%"}:
             return float(value), "%vol"
         if u in {"%lel", "lel", "%lie"}:
-            return float(value) * (lel_percent_vol / 100.0), "%vol"
+            return round(float(value) * (lel_percent_vol / 100.0), 6), "%vol"
         raise CanonicalUnitError(f"unidad CH4 no mapeable: {unit}")
 
     if gas_code == "CO2":
         if u in {"ppm"}:
             return float(value), "ppm"
         if u in {"%vol", "%v/v", "%"}:
-            return float(value) * 10_000.0, "ppm"
+            return round(float(value) * 10_000.0, 2), "ppm"
         raise CanonicalUnitError(f"unidad CO2 no mapeable: {unit}")
 
     if gas_code in {"CO", "H2S", "NO2"}:

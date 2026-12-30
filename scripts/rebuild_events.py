@@ -2,6 +2,7 @@
 
   python scripts/rebuild_events.py
   python scripts/rebuild_events.py --persist
+  python scripts/rebuild_events.py --from-db --persist   # desde las lecturas cargadas
 """
 
 from __future__ import annotations
@@ -58,12 +59,13 @@ def persist_events(events: pd.DataFrame) -> int:
 
 
 def _from_db() -> pd.DataFrame:
+    from app.core.data_variant import is_augmented
     from app.core.database import SessionLocal
     from app.modules.sensors_ingestion.models import GasReading, Sensor
 
     db = SessionLocal()
     try:
-        rows = (
+        query = (
             db.query(
                 Sensor.code.label("sensor_code"),
                 Sensor.gas_type.label("gas"),
@@ -71,9 +73,11 @@ def _from_db() -> pd.DataFrame:
                 GasReading.value_canonical.label("value"),
             )
             .join(Sensor, Sensor.id == GasReading.sensor_id)
-            .filter(GasReading.is_synthetic.is_(False))
-            .all()
         )
+        # El esquema aumentado calcula sus episodios con todas sus lecturas (build_augmented_mode.py).
+        if not is_augmented():
+            query = query.filter(GasReading.is_synthetic.is_(False))
+        rows = query.all()
     finally:
         db.close()
     return pd.DataFrame([r._mapping for r in rows])

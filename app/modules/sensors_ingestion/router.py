@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from app.modules.sensors_ingestion import repository as repo
 from app.modules.sensors_ingestion import service as ingestion_service
@@ -42,7 +43,9 @@ async def upload_files(
             dest.write_bytes(content)
             saved.append(dest)
 
-        run = ingestion_service.ingest_excel_paths(
+        # La carga puede tardar: fuera del hilo principal para no congelar la app.
+        run = await run_in_threadpool(
+            ingestion_service.ingest_excel_paths,
             db,
             saved,
             triggered_by_user_id=actor.id,

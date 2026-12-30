@@ -19,6 +19,7 @@ from app.shared.gas_catalog import (
 )
 from ml_core.columns import EXPECTED_COLUMNS
 from ml_core.data_io import CleanResult, load_and_clean, load_and_clean_csv
+from ml_core.domain.units import CanonicalUnitError, to_canonical
 
 
 def _to_float(value: Any) -> float | None:
@@ -49,6 +50,24 @@ def _to_dt(value: Any) -> datetime | None:
     return dt
 
 
+def _official_unit(gas: str, unit: str | None) -> str | None:
+    """Unidad del Decreto 1886 para el gas; la original si no se puede convertir."""
+    try:
+        return to_canonical(0.0, gas_code=gas, unit=unit)[1]
+    except CanonicalUnitError:
+        return unit
+
+
+def _official_value(raw: Any, gas: str, unit: str | None) -> float | None:
+    value = _to_float(raw)
+    if value is None:
+        return None
+    try:
+        return to_canonical(value, gas_code=gas, unit=unit)[0]
+    except CanonicalUnitError:
+        return value
+
+
 def _dataframe_to_readings(
     db: Session,
     df: pd.DataFrame,
@@ -75,7 +94,8 @@ def _dataframe_to_readings(
         gas_type = canonicalize_gas_type(
             _to_str(row.get("Descripción")) or _to_str(row.get("Gas"))
         )
-        unit = _to_str(row.get("Unidad"))
+        raw_unit = _to_str(row.get("Unidad"))
+        unit = _official_unit(gas_type, raw_unit)
         sensor_key = (sensor_code, gas_type)
         if sensor_key not in cache_sensor:
             cache_sensor[sensor_key] = repo.get_or_create_sensor(
@@ -90,7 +110,7 @@ def _dataframe_to_readings(
                 is_synth = bool(val)
 
         tiempo_inicio = _to_dt(row.get("Tiempo de Inicio"))
-        leyendo = _to_float(row.get("Leyendo"))
+        leyendo = _official_value(row.get("Leyendo"), gas_type, raw_unit)
         if tiempo_inicio is None or leyendo is None:
             continue
 
@@ -99,8 +119,10 @@ def _dataframe_to_readings(
                 "sensor_id": sensor.id,
                 "leyendo": leyendo,
                 "unidad": unit,
-                "stel_max": _to_float(row.get("STEL Máx")),
-                "twa_max": _to_float(row.get("TWA máximo")),
+                "value_canonical": leyendo,
+                "unit_canonical": unit,
+                "stel_max": _official_value(row.get("STEL Máx"), gas_type, raw_unit),
+                "twa_max": _official_value(row.get("TWA máximo"), gas_type, raw_unit),
                 "alarma": _to_str(row.get("Alarma")),
                 "temperatura": _to_float(row.get("Temperatura")),
                 "tiempo_inicio": tiempo_inicio,

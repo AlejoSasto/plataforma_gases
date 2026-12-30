@@ -431,9 +431,15 @@
       return null;
     }
     dispose(el);
+    /* Cada gas va en su propia franja: el CO₂ se cuenta en miles de ppm y el metano en
+       décimas de %, así que en un solo eje unos esconderían a los otros. */
+    const n = gases.length;
+    const single = n === 1;
+    const top = 28;
+    const band = 112;
+    const foot = data.agrupado === "hora" ? 32 : 64;
+    el.style.height = single ? "" : top + band * n + foot + "px";
     const chart = initChart(el);
-    /* Los límites solo se dibujan con un gas: con varios, cada uno tiene su escala. */
-    const single = gases.length === 1;
     const all = [];
     const series = gases.map(function (gas, idx) {
       const pts = (gas.puntos || []).map(function (p) {
@@ -446,20 +452,33 @@
         data: pts,
         showSymbol: pts.length <= 60,
         connectNulls: false,
-        /* La paleta tiene seis colores: el séptimo gas repetía el del primero. */
-        itemStyle: idx >= 6 ? { color: cssVar("--text", "#132420") } : undefined,
+        xAxisIndex: idx,
+        yAxisIndex: idx,
         lineStyle: { width: 2 },
-        markLine: single
-          ? { symbol: "none", silent: true, data: limitLines(gas.limites) }
-          : undefined,
+        markLine: {
+          symbol: "none",
+          silent: true,
+          label: { show: single },
+          data: limitLines(gas.limites).map(function (line) {
+            return single ? line : Object.assign({}, line, { label: { show: false } });
+          }),
+        },
         z: 2 + idx,
       };
     });
     const opt = {
       useUTC: true,
       aria: { enabled: true, decal: { show: false } },
-      legend: { top: 0, left: 0, type: "scroll" },
-      grid: { left: 48, right: 16, top: 36, bottom: data.agrupado === "hora" ? 32 : 56, containLabel: true },
+      legend: single ? { top: 0, left: 0 } : undefined,
+      title: single ? undefined : series.map(function (s, i) {
+        return { text: s.name, left: 12, top: 6 + i * band, textStyle: { fontSize: 13, fontWeight: 600 } };
+      }),
+      grid: single
+        ? { left: 48, right: 16, top: 36, bottom: foot, containLabel: true }
+        : series.map(function (_s, i) {
+            return { left: 72, right: 16, top: top + 4 + i * band, height: band - 44 };
+          }),
+      axisPointer: { link: [{ xAxisIndex: "all" }] },
       tooltip: {
         trigger: "axis",
         formatter: function (params) {
@@ -471,12 +490,32 @@
             .join("<br>");
         },
       },
-      xAxis: timeAxis(all),
-      yAxis: { type: "value", splitLine: { show: true } },
+      xAxis: series.map(function (_s, i) {
+        const axis = timeAxis(all);
+        const times = all.map(function (p) { return +new Date(p[0]); });
+        axis.gridIndex = i;
+        axis.min = Math.min.apply(null, times);
+        axis.max = Math.max.apply(null, times);
+        axis.axisLine = { onZero: false };
+        axis.axisLabel.show = i === n - 1;
+        return axis;
+      }),
+      yAxis: series.map(function (_s, i) {
+        return {
+          type: "value",
+          gridIndex: i,
+          splitNumber: single ? 5 : 2,
+          splitLine: { show: true },
+          axisLabel: { formatter: function (v) { return fmtNum(v); } },
+        };
+      }),
       dataZoom:
         data.agrupado !== "hora"
-          ? [{ type: "inside" }, { type: "slider", height: 18, bottom: 4, labelFormatter: function (v) { return fmtDay(v); } }]
-          : [{ type: "inside" }],
+          ? [
+              { type: "inside", xAxisIndex: "all" },
+              { type: "slider", xAxisIndex: "all", height: 18, bottom: 4, labelFormatter: function (v) { return fmtDay(v); } },
+            ]
+          : [{ type: "inside", xAxisIndex: "all" }],
       series: series,
     };
     chart.setOption(opt, true);

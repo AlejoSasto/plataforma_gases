@@ -218,7 +218,11 @@ def test_historical_alert_backfill_is_idempotent_and_silent(db: Session) -> None
         first = backfill(db)
         second = backfill(db)
         assert first["created"] == 2
-        assert second == {"created": 0, "already_present": first["created"] + first["already_present"]}
+        assert second == {
+            "created": 0,
+            "already_present": first["created"] + first["already_present"],
+            "refreshed": 0,
+        }
         rows = db.execute(
             text("SELECT origin, status, human_handled FROM alerts WHERE sensor_id = :s AND closed_by = :m"),
             {"s": sensor, "m": MARKER},
