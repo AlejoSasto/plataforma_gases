@@ -174,6 +174,25 @@ def build_sequences(frame: pd.DataFrame, scaler: TrainOnlyScaler) -> np.ndarray:
     return seq
 
 
+def _sequence_body(tf: Any, inp: Any, arch: str) -> Any:
+    """Red recurrente (lstm, gru) o no recurrente (cnn1d, transformer) de tamaño parecido."""
+    layers = tf.keras.layers
+    if arch in {"lstm", "gru"}:
+        cell = layers.LSTM if arch == "lstm" else layers.GRU
+        return cell(32)(layers.Masking(mask_value=0.0)(inp))
+    if arch == "cnn1d":
+        h = layers.Conv1D(32, 3, padding="causal", activation="relu")(inp)
+        h = layers.Conv1D(32, 3, padding="causal", activation="relu")(h)
+        return layers.GlobalMaxPooling1D()(h)
+    if arch == "transformer":
+        pos = layers.Embedding(SEQ_LEN, 32)(tf.range(SEQ_LEN))
+        h = layers.Dense(32)(inp) + pos
+        h = layers.LayerNormalization()(h + layers.MultiHeadAttention(2, 16)(h, h))
+        h = layers.LayerNormalization()(h + layers.Dense(32, activation="relu")(h))
+        return layers.GlobalAveragePooling1D()(h)
+    raise ValueError(f"arquitectura desconocida: {arch}")
+
+
 def fit_lstm(
     seq_tr: np.ndarray,
     y_tr: np.ndarray,
@@ -181,13 +200,14 @@ def fit_lstm(
     seq_val: np.ndarray | None = None,
     y_val: np.ndarray | None = None,
     epochs: int = 40,
+    arch: str = "lstm",
+    seed: int = SEED,
 ) -> tuple[Any, int]:
     import tensorflow as tf
 
-    tf.keras.utils.set_random_seed(SEED)
+    tf.keras.utils.set_random_seed(seed)
     inp_seq = tf.keras.Input(shape=(SEQ_LEN, 4))
-    h = tf.keras.layers.Masking(mask_value=0.0)(inp_seq)
-    h = tf.keras.layers.LSTM(32)(h)
+    h = _sequence_body(tf, inp_seq, arch)
     h = tf.keras.layers.Dense(16, activation="relu")(h)
     out = tf.keras.layers.Dense(1, activation="sigmoid")(h)
     model = tf.keras.Model(inp_seq, out)
