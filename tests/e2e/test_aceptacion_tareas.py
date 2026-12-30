@@ -31,7 +31,7 @@ def test_t1_banner_hoy(page) -> None:
     page.goto(f"{BASE}/", wait_until="networkidle")
     body = page.locator("body").inner_text()
     assert "Hoy" in body
-    assert any(token in body for token in ("Todo normal", "atención", "zonas"))
+    assert any(token in body for token in ("Todo está dentro de lo esperado", "atención", "Avisos abiertos"))
 
 
 def test_t2_zona_y_por_que(page) -> None:
@@ -60,7 +60,7 @@ def test_t4_confiabilidad_frase(page) -> None:
 def test_t5_informes_generar(page) -> None:
     page.goto(f"{BASE}/informes", wait_until="networkidle")
     body = page.locator("body").inner_text()
-    assert "Generar y descargar" in body
+    assert "Descargar PDF" in body and "Vista previa" in body
     data = page.evaluate(
         """async () => {
           return await PG.api("/api/reports/alertas", {

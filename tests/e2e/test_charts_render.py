@@ -96,12 +96,17 @@ def _series_points(page) -> int:
 def test_sensor_detail_chart(browser_page) -> None:
     page = browser_page
     login_admin(page, EMAIL, PASSWORD)
-    page.goto(f"{BASE}/", wait_until="networkidle")
-    html = page.content()
+    # Hoy ya no enlaza sensores: se abren desde la zona.
     import re
 
-    ids = re.findall(r"/sensores/(\d+)", html)
-    assert ids, "no hay un sensor real enlazado en Hoy"
+    page.goto(f"{BASE}/zonas", wait_until="networkidle")
+    zones = sorted(set(re.findall(r'href="(/zonas/\d+)"', page.content())))
+    assert zones, "no hay zonas enlazadas"
+    ids: list[str] = []
+    for zone in zones:
+        page.goto(f"{BASE}{zone}?tab=detectores", wait_until="networkidle")
+        ids += re.findall(r"/sensores/(\d+)", page.content())
+    assert ids, "ninguna zona enlaza un sensor real"
     chosen = None
     for sensor_id in ids:
         res = page.request.get(f"{BASE}/dashboard/api/series/{sensor_id}?hours=2160")

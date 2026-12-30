@@ -116,12 +116,83 @@ def _json_safe(metrics: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _readings_frame(db: Session, *, max_rows: int = 5000) -> pd.DataFrame:
+MAX_ORIGINS = 300
+TARGET_TOLERANCE_MIN = 3.0
+
+
+def _split_by_time(frame: pd.DataFrame, share: float = 0.7) -> pd.Timestamp:
+    """Fecha de corte: se entrena con lo anterior y se mide con lo posterior."""
+    return pd.to_datetime(frame["ds"], utc=True).sort_values().iloc[max(16, int(len(frame) * share)) - 1]
+
+
+def _evaluation_origins(
+    frame: pd.DataFrame, cutoff: pd.Timestamp, *, horizon_min: int, lookback: int
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Momentos posteriores al corte con una lectura real cerca del horizonte.
+
+    Devuelve los contextos (solo lecturas hasta ese momento) y, por cada uno, la última
+    lectura conocida y la que de verdad ocurrió.
+    """
+    candidates: list[tuple[str, int, int]] = []
+    groups = {str(uid): g.reset_index(drop=True) for uid, g in frame.groupby("unique_id", sort=False)}
+    for uid, group in groups.items():
+        ds = pd.to_datetime(group["ds"], utc=True)
+        minutes = ((ds - ds.iloc[0]).dt.total_seconds() / 60.0).to_numpy()
+        for i in np.where((ds > cutoff).to_numpy())[0]:
+            gap = np.abs(minutes[i + 1 :] - minutes[i] - horizon_min)
+            if gap.size and gap.min() <= TARGET_TOLERANCE_MIN:
+                candidates.append((uid, int(i), int(i + 1 + gap.argmin())))
+    if len(candidates) > MAX_ORIGINS:
+        picks = np.linspace(0, len(candidates) - 1, MAX_ORIGINS).astype(int)
+        candidates = [candidates[k] for k in picks]
+    contexts, truth = [], []
+    for n, (uid, i, j) in enumerate(candidates):
+        code, _, gas = uid.rpartition("|")
+        origin = f"{code}#{n}|{gas}"
+        part = groups[uid].iloc[max(0, i - lookback + 1) : i + 1].copy()
+        part["unique_id"] = origin
+        contexts.append(part)
+        truth.append(
+            {
+                "unique_id": origin,
+                "gas": gas,
+                "y_last": float(groups[uid]["y"].iloc[i]),
+                "y_true": float(groups[uid]["y"].iloc[j]),
+            }
+        )
+    if not contexts:
+        return pd.DataFrame(columns=frame.columns), pd.DataFrame(columns=["unique_id", "gas", "y_last", "y_true"])
+    return pd.concat(contexts, ignore_index=True), pd.DataFrame(truth)
+
+
+def _score(pred: pd.DataFrame, truth: pd.DataFrame, horizon_min: int) -> dict[str, Any]:
+    """Métricas por gas, cada una en su unidad, y su promedio sin unidad (MASE y cobertura)."""
+    merged = truth.merge(pred[pred["horizon_min"] == horizon_min], on="unique_id")
+    metrics: dict[str, Any] = {"n": int(len(merged)), "horizon_min": horizon_min}
+    per_gas: dict[str, Any] = {}
+    for gas, rows in merged.groupby("gas"):
+        values = forecast_metrics(
+            rows["y_true"].to_numpy(float),
+            rows["q10"].to_numpy(float),
+            rows["q50"].to_numpy(float),
+            rows["q90"].to_numpy(float),
+            y_persist=rows["y_last"].to_numpy(float),
+        )
+        per_gas[str(gas)] = {"n": int(len(rows)), **_json_safe(values)}
+    metrics["por_gas"] = per_gas
+    # Sumar ppm con % no significa nada: solo se promedian las medidas sin unidad.
+    for key in ("mase", "coverage_10_90"):
+        found = [g[key] for g in per_gas.values() if g.get(key) is not None]
+        metrics[key] = float(np.mean(found)) if found else None
+    return metrics
+
+
+def _readings_frame(db: Session, *, max_rows: int = 20000) -> pd.DataFrame:
     rows = (
         db.query(GasReading, Sensor)
         .join(Sensor, Sensor.id == GasReading.sensor_id)
         .filter(GasReading.is_synthetic.is_(False))
-        .order_by(GasReading.tiempo_inicio.asc())
+        .order_by(GasReading.tiempo_inicio.desc())
         .limit(max_rows)
         .all()
     )
@@ -196,14 +267,14 @@ def start_training(
     db.commit()
 
     try:
-        frame = _readings_frame(db, max_rows=int(params.get("max_rows") or 5000))
+        frame = _readings_frame(db, max_rows=int(params.get("max_rows") or 20000))
         spec = ProblemSpec(lookback=lookback, horizons=(6, 12, 18), grid_step_minutes=6)
-        split = max(16, int(len(frame) * 0.7))
-        train = frame.iloc[:split]
-        val = frame.iloc[split:]
-        if val.empty:
-            val = train.tail(8)
-            train = train.iloc[:-8]
+        cutoff = _split_by_time(frame)
+        train = frame[pd.to_datetime(frame["ds"], utc=True) <= cutoff]
+        contexts, truth = _evaluation_origins(
+            frame, cutoff, horizon_min=int(spec.horizons[0]), lookback=max(spec.lookback, 2)
+        )
+        last_contexts = train.groupby("unique_id", group_keys=False).tail(max(spec.lookback, 2))
 
         version = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
         created_ids: list[int] = []
@@ -216,37 +287,16 @@ def start_training(
 
         for key in keys:
             model = make_forecaster(key)
-            ctx = train.groupby("unique_id", group_keys=False).tail(max(spec.lookback, 2))
             try:
                 model.fit(train, spec)
-                pred = model.predict_quantiles(ctx, spec)
+                pred = model.predict_quantiles(contexts if len(truth) else last_contexts, spec)
             except ModelUnavailableError as exc:
                 # Uno que no está instalado no debe tumbar a los demás.
                 skipped.append({"algorithm": key, "reason": exc.reason})
                 continue
             assert_prediction_frame(pred)
-            # Métricas groseras: comparar q50 del primer horizonte con último y de validación
-            h0 = int(spec.horizons[0])
-            sub = pred[pred["horizon_min"] == h0]
-            y_true = val.groupby("unique_id")["y"].last().reindex(sub["unique_id"]).to_numpy(dtype=float)
-            q50 = sub["q50"].to_numpy(dtype=float)
-            q10 = sub["q10"].to_numpy(dtype=float)
-            q90 = sub["q90"].to_numpy(dtype=float)
-            persist = (
-                train.groupby("unique_id")["y"].last().reindex(sub["unique_id"]).to_numpy(dtype=float)
-            )
-            mask = np.isfinite(y_true) & np.isfinite(q50) & np.isfinite(persist)
-            metrics: dict[str, Any] = {"n": int(mask.sum()), "family": getattr(model, "family", None)}
-            if mask.any():
-                metrics.update(
-                    forecast_metrics(
-                        y_true[mask],
-                        q10[mask],
-                        q50[mask],
-                        q90[mask],
-                        y_persist=persist[mask],
-                    )
-                )
+            metrics: dict[str, Any] = {"family": getattr(model, "family", None)}
+            metrics.update(_score(pred, truth, int(spec.horizons[0])))
             metrics = _json_safe(metrics)
             path = art_root / key
             model.save(path)

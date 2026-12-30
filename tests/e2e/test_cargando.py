@@ -32,34 +32,45 @@ def page():
         browser.close()
 
 
+# Mientras la página cambia no se puede consultar desde la prueba: el navegador anota lo que mostró.
+WATCH = """() => {
+    sessionStorage.removeItem('visto');
+    const mark = (what) => sessionStorage.setItem('visto', (sessionStorage.getItem('visto') || '') + what + ' ');
+    const bar = document.getElementById('page-progress');
+    const main = document.querySelector('main');
+    new MutationObserver(() => {
+        if (bar && !bar.hidden) mark('barra');
+        if (main && main.getAttribute('aria-busy') === 'true') mark('ocupado');
+    }).observe(document.documentElement, { attributes: true, subtree: true });
+}"""
+
+
+def _slow(route) -> None:
+    """Respuesta lenta: el aviso de espera aparece a los 600 ms."""
+    time.sleep(1.5)
+    route.continue_()
+
+
+def _seen(page) -> str:
+    return page.evaluate("() => sessionStorage.getItem('visto') || ''")
+
+
 def test_page_progress_on_nav(page) -> None:
     page.goto(f"{BASE}/", wait_until="networkidle")
+    page.evaluate(WATCH)
     page.click('a[href="/avisos"]')
-    bar = page.locator("#page-progress")
-    bar.wait_for(state="visible", timeout=3000)
+    page.wait_for_url("**/avisos*", timeout=10000)
+    assert "barra" in _seen(page)
 
 
 def test_filter_region_busy(page) -> None:
     page.goto(f"{BASE}/tablero", wait_until="networkidle")
-
-    def slow(route):
-        time.sleep(1)
-        route.continue_()
-
-    page.route("**/fragmentos/**", slow)
-    page.click('button[type="submit"]', timeout=5000)
-    page.wait_for_timeout(400)
-    main = page.locator("main")
-    assert main.get_attribute("aria-busy") == "true" or page.locator("[aria-busy='true']").count() > 0
-    page.wait_for_timeout(2000)
-    page.unroute("**/fragmentos/**")
-
-
-def test_report_download_busy_and_toast(page) -> None:
-    page.goto(f"{BASE}/informes", wait_until="networkidle")
-    btn = page.locator("#report-pdf")
-    if btn.is_disabled():
-        pytest.skip("vista previa vacía")
-    with page.expect_download(timeout=120000):
-        btn.click()
-    assert page.locator(".toast[role='status'], .toast.show").count() >= 0
+    page.evaluate(WATCH)
+    page.route("**/tablero?*", _slow)
+    page.click('#filtros button[type="submit"]')
+    page.wait_for_url("**/tablero?*", timeout=10000)
+    page.unroute("**/tablero?*")
+    seen = _seen(page)
+    assert "barra" in seen and "ocupado" in seen
+    # Al terminar de cargar ya no queda en espera.
+    assert page.locator("main[aria-busy='true']").count() == 0

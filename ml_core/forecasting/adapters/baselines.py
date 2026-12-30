@@ -9,6 +9,7 @@ import pandas as pd
 
 from ml_core.forecasting.adapters._common import (
     dump_json,
+    gas_of,
     horizon_steps,
     last_y,
     load_json,
@@ -16,6 +17,7 @@ from ml_core.forecasting.adapters._common import (
     prediction_rows,
     residual_scale,
     series_by_id,
+    spreads_by_gas,
     train_values,
 )
 from ml_core.forecasting.base import Family
@@ -29,10 +31,12 @@ class PersistenceForecaster:
 
     def __init__(self) -> None:
         self.spreads: dict[str, float] = residual_scale(np.array([0.0, 0.1]))
+        self.by_gas: dict[str, dict[str, float]] = {}
 
     def fit(self, train: pd.DataFrame, spec: ProblemSpec) -> None:
         del spec
         self.spreads = residual_scale(train_values(train))
+        self.by_gas = spreads_by_gas(train)
 
     def predict_quantiles(self, context: pd.DataFrame, spec: ProblemSpec) -> pd.DataFrame:
         groups = series_by_id(context)
@@ -40,16 +44,17 @@ class PersistenceForecaster:
         def yhat(g: pd.DataFrame, _spec: ProblemSpec) -> float:
             return last_y(g)
 
-        return prediction_rows(groups, spec, yhat, self.spreads)
+        return prediction_rows(groups, spec, yhat, self.spreads, self.by_gas)
 
     def save(self, path: Path) -> None:
-        dump_json(path, {"name": self.name, "spreads": self.spreads})
+        dump_json(path, {"name": self.name, "spreads": self.spreads, "by_gas": self.by_gas})
 
     @classmethod
     def load(cls, path: Path) -> "PersistenceForecaster":
         payload = load_json(path)
         obj = cls()
         obj.spreads = {k: float(v) for k, v in payload["spreads"].items()}
+        obj.by_gas = payload.get("by_gas") or {}
         return obj
 
 
@@ -68,12 +73,14 @@ class ETSForecaster:
 
     def __init__(self) -> None:
         self.spreads: dict[str, float] = residual_scale(np.array([0.0, 0.1]))
+        self.by_gas: dict[str, dict[str, float]] = {}
         self._ready = False
 
     def fit(self, train: pd.DataFrame, spec: ProblemSpec) -> None:
         del spec
         _auto_ets()
         self.spreads = residual_scale(train_values(train))
+        self.by_gas = spreads_by_gas(train)
         self._ready = True
 
     def predict_quantiles(self, context: pd.DataFrame, spec: ProblemSpec) -> pd.DataFrame:
@@ -92,7 +99,9 @@ class ETSForecaster:
                 quantiles = (
                     by_step[step - 1]
                     if by_step is not None
-                    else point_to_quantiles(last_y(group), self.spreads)
+                    else point_to_quantiles(
+                        last_y(group), self.by_gas.get(gas_of(uid, group), self.spreads)
+                    )
                 )
                 rows.append(
                     {"unique_id": uid, "issued_at": issued, "horizon_min": int(horizon), **quantiles}
@@ -118,13 +127,14 @@ class ETSForecaster:
         ]
 
     def save(self, path: Path) -> None:
-        dump_json(path, {"name": self.name, "backend": self.backend, "spreads": self.spreads})
+        dump_json(path, {"name": self.name, "backend": self.backend, "spreads": self.spreads, "by_gas": self.by_gas})
 
     @classmethod
     def load(cls, path: Path) -> "ETSForecaster":
         payload = load_json(path)
         obj = cls()
         obj.spreads = {k: float(v) for k, v in payload["spreads"].items()}
+        obj.by_gas = payload.get("by_gas") or {}
         obj._ready = True
         return obj
 

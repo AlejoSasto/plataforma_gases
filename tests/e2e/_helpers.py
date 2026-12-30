@@ -26,3 +26,5 @@ def login_admin(page, email: str = EMAIL, password: str = PASSWORD) -> None:
     page.click("#login-form button[type=submit]")
     page.wait_for_function("() => location.pathname === '/' || location.pathname === '/mi-cuenta'", timeout=15000)
     assert "password=" not in page.url
+    # La bienvenida del primer ingreso tapa la pantalla: se da por vista, como quien ya la cerró.
+    page.evaluate("() => localStorage.setItem('vigia.tour.v1.' + (document.body.dataset.user || '0'), '1')")

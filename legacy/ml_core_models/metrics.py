@@ -13,7 +13,16 @@ from sklearn.metrics import (
     recall_score,
 )
 
-from app.core.config import settings
+
+# Metas de la tesis. Los ajustes que las traían se retiraron de la app (Plan 23);
+# las vigentes están en `app_settings.thesis_targets` y estas son las mismas cifras.
+RECALL_MIN = 0.95
+PRECISION_MIN = 0.90
+F1_MIN = 0.92
+FN_MAX = 0.05
+RMSE_MAX = 0.05
+LEAD_MINUTES_MIN = 5.0
+LEAD_MINUTES_MAX = 10.0
 
 
 def classification_metrics(y_true, y_pred) -> dict[str, Any]:
@@ -60,8 +69,8 @@ def lead_time_metrics(
     """
     yt = np.asarray(y_lead_true).astype(int)
     yp = np.asarray(y_alert_pred).astype(int)
-    lo = float(lead_min if lead_min is not None else settings.ml_lead_minutes_min)
-    hi = float(lead_max if lead_max is not None else settings.ml_lead_minutes_max)
+    lo = float(lead_min if lead_min is not None else LEAD_MINUTES_MIN)
+    hi = float(lead_max if lead_max is not None else LEAD_MINUTES_MAX)
     mid = (lo + hi) / 2.0
     pos = yt == 1
     if not pos.any():
@@ -104,23 +113,23 @@ def apply_thesis_gates(
     lead_rate = metrics.get("lead_time_hit_rate")
 
     meets_recall = (
-        bool(recall is not None and recall >= settings.thesis_recall_min)
+        bool(recall is not None and recall >= RECALL_MIN)
         if app.get("recall")
         else None
     )
     meets_precision = (
-        bool(precision is not None and precision >= settings.thesis_precision_min)
+        bool(precision is not None and precision >= PRECISION_MIN)
         if app.get("precision")
         else None
     )
     meets_f1 = (
-        bool(f1 is not None and f1 >= settings.thesis_f1_min) if app.get("f1") else None
+        bool(f1 is not None and f1 >= F1_MIN) if app.get("f1") else None
     )
     meets_fn = (
-        bool(fn is not None and fn <= settings.thesis_fn_max) if app.get("fn") else None
+        bool(fn is not None and fn <= FN_MAX) if app.get("fn") else None
     )
     meets_rmse = (
-        bool(rmse is not None and rmse <= settings.thesis_rmse_max)
+        bool(rmse is not None and rmse <= RMSE_MAX)
         if app.get("rmse")
         else None
     )
@@ -129,7 +138,7 @@ def apply_thesis_gates(
     if app.get("lead") and lead_rate is not None:
         mean = metrics.get("lead_time_minutes_mean")
         in_window = mean is None or (
-            settings.ml_lead_minutes_min <= mean <= settings.ml_lead_minutes_max
+            LEAD_MINUTES_MIN <= mean <= LEAD_MINUTES_MAX
         )
         meets_lead = bool(lead_rate >= 0.5 and in_window)
 
@@ -145,13 +154,13 @@ def apply_thesis_gates(
     gates["meets_thesis"] = all(evaluated) if evaluated else False
     out["gates"] = gates
     out["thresholds"] = {
-        "recall_min": settings.thesis_recall_min,
-        "precision_min": settings.thesis_precision_min,
-        "f1_min": settings.thesis_f1_min,
-        "fn_max": settings.thesis_fn_max,
-        "rmse_max": settings.thesis_rmse_max,
-        "lead_min": settings.ml_lead_minutes_min,
-        "lead_max": settings.ml_lead_minutes_max,
+        "recall_min": RECALL_MIN,
+        "precision_min": PRECISION_MIN,
+        "f1_min": F1_MIN,
+        "fn_max": FN_MAX,
+        "rmse_max": RMSE_MAX,
+        "lead_min": LEAD_MINUTES_MIN,
+        "lead_max": LEAD_MINUTES_MAX,
     }
     return out
 
