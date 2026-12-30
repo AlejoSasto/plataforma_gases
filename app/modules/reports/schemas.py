@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 class PeriodRequest(BaseModel):
     start: date
     end: date
+    formato: str = "pdf"
 
 
 class EjecutivoRequest(BaseModel):

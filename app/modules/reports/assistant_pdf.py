@@ -14,6 +14,7 @@ from app.modules.reports import pdf_theme as theme
 from app.modules.sensors_ingestion import query as readings
 from app.modules.users.models import User
 from app.shared import copy
+from app.shared.formatting import now_bogota
 from app.shared.gas_catalog import gas_info
 from app.shared.present import reliability_snapshot
 
@@ -32,7 +33,7 @@ def build_pdf(
 ) -> tuple[bytes, dict[str, Any]]:
     who = user.full_name or "Usuario"
     origin = "histórico" if historic else "en vivo"
-    generated = datetime.now().strftime("%Y-%m-%d %H:%M")
+    generated = now_bogota().strftime("%Y-%m-%d %H:%M")
     footer = (
         f"Periodo {start.date().isoformat()} a {end.date().isoformat()}. "
         f"Datos hasta {data_until or 'sin marca'}. "

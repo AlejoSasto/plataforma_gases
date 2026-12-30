@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+BOGOTA = ZoneInfo("America/Bogota")
 
 
 def _latest():
@@ -63,10 +66,7 @@ def humanize_age(minutes: int | None, *, latest: datetime | None = None) -> str:
         days = max(1, minutes // 1440)
         return f"hace {days} días"
     if latest is not None:
-        if latest.tzinfo is None:
-            latest = latest.replace(tzinfo=timezone.utc)
-        local = latest.astimezone()
-        return f"desde el {local.strftime('%d/%m/%Y %H:%M')}"
+        return f"desde el {latest.strftime('%d/%m/%Y %H:%M')}"
     return f"hace {minutes // 1440} días"
 
 
@@ -79,8 +79,9 @@ def data_freshness() -> dict[str, object]:
         latest = None
     if latest is None:
         return {"state": "stale", "minutes": None, "label": FRESHNESS["none"], "short": FRESHNESS["none"]}
-    if latest.tzinfo is None:
-        latest = latest.replace(tzinfo=timezone.utc)
+    # La medición guarda la hora de pared del detector (ver reading_dates): se muestra
+    # tal cual y, para calcular la edad, se interpreta como hora de Colombia.
+    latest = latest.replace(tzinfo=BOGOTA)
     minutes = int((datetime.now(timezone.utc) - latest).total_seconds() // 60)
     if minutes < 0:
         minutes = 0
@@ -93,7 +94,7 @@ def data_freshness() -> dict[str, object]:
         return {"state": "late", "minutes": minutes, "label": label, "short": label}
     # Más de 7 días → modo histórico (tesis con datos antiguos)
     if minutes > 7 * 1440:
-        stamp = latest.astimezone().strftime("%d/%m/%Y %H:%M")
+        stamp = latest.strftime("%d/%m/%Y %H:%M")
         short = FRESHNESS["historical_short"].format(fecha=stamp)
         label = FRESHNESS["historical"].format(fecha=stamp)
         return {

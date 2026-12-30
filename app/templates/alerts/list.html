@@ -74,6 +74,8 @@
 {% else %}
   {% if status == 'resuelta' %}
     {{ empty_state("bell-off", copy.EMPTY.avisos_cerrados_title, copy.EMPTY.avisos_cerrados_text) }}
+  {% elif status_counts.resuelta %}
+    {{ empty_state("bell-off", copy.AVISOS_UI.none_seen_title if status == "reconocida" else copy.AVISOS_UI.none_open_title, copy.AVISOS_UI.none_open_text, "/avisos?status=resuelta" ~ base_q, copy.AVISOS_UI.see_closed.format(n=status_counts.resuelta)) }}
   {% elif has_filters %}
     {{ empty_state("filtrar", copy.EMPTY.avisos_filtros_title, copy.EMPTY.avisos_filtros_text, "/avisos?status=" ~ status, copy.EMPTY.avisos_filtros_action) }}
   {% else %}

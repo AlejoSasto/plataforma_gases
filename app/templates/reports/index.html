@@ -7,7 +7,7 @@
   <div class="col-12 col-xl-7">
     <section class="card card-vigia border-0 shadow-sm">
       <div class="card-body stack">
-        <form id="report-form" class="stack">
+        <form id="report-form" class="stack" data-min="{{ data_min }}" data-max="{{ data_max }}">
           <fieldset class="stack" id="report-types">
             <legend class="form-label">{{ copy.REPORTS_UI.pick_type }}</legend>
             <div class="form-check">
@@ -26,16 +26,19 @@
               <p class="text-body-secondary small mb-0">{{ copy.REPORTS_UI.type_confiabilidad_help }}</p>
             </div>
           </fieldset>
+          <div id="period-fields" class="stack">
           <div>
             <span class="form-label d-block">{{ copy.REPORTS_UI.period_label }}</span>
             <div class="chip-row" role="group" aria-label="{{ copy.REPORTS_UI.period_label }}">
               <button class="btn btn-outline-primary btn-sm" type="button" data-period="7" aria-pressed="false">{{ copy.REPORTS_UI.period_7 }}</button>
               <button class="btn btn-outline-primary btn-sm active" type="button" data-period="30" aria-pressed="true">{{ copy.REPORTS_UI.period_30 }}</button>
+              <button class="btn btn-outline-primary btn-sm" type="button" data-period="90" aria-pressed="false">{{ copy.REPORTS_UI.period_90 }}</button>
               <button class="btn btn-outline-primary btn-sm" type="button" data-period="month" aria-pressed="false">{{ copy.REPORTS_UI.period_month }}</button>
+              <button class="btn btn-outline-primary btn-sm" type="button" data-period="all" aria-pressed="false">{{ copy.REPORTS_UI.period_all }}</button>
             </div>
           </div>
           <div class="row g-3 align-items-end">
-            <div class="col-md-6" id="period-fields">
+            <div class="col-md-6">
               <label class="form-label" for="desde">{{ copy.REPORTS_UI.from }}</label>
               <input class="form-control" type="date" id="desde" name="desde" required>
             </div>
@@ -44,11 +47,14 @@
               <input class="form-control" type="date" id="hasta" name="hasta" required>
             </div>
           </div>
+          {% if period_help %}<p class="small text-body-secondary mb-0">{{ period_help }}</p>{% endif %}
+          </div>
         </form>
         <h2 class="h5">{{ copy.REPORTS_UI.preview_title }}</h2>
         <div id="report-preview"
              hx-get="/fragmentos/informes/previa"
-             hx-trigger="load, change from:#report-form, vigia:periodo from:body"
+             hx-trigger="vigia:periodo from:body delay:300ms"
+             hx-sync="this:replace"
              hx-include="#report-form"
              hx-target="this"
              hx-swap="innerHTML">
@@ -56,7 +62,7 @@
         </div>
         <div class="d-flex flex-wrap gap-2">
           <button class="btn btn-primary" type="button" id="report-pdf" disabled data-busy="preparing_report">{{ copy.REPORTS_UI.download_pdf }}</button>
-          <button class="btn btn-light border hidden" type="button" id="report-xlsx" disabled data-busy="preparing_report">{{ copy.REPORTS_UI.download_xlsx }}</button>
+          <button class="btn btn-light border" type="button" id="report-xlsx" disabled data-busy="preparing_report">{{ copy.REPORTS_UI.download_xlsx }}</button>
         </div>
         <div id="report-msg" class="help" role="status"></div>
       </div>
@@ -94,5 +100,5 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="/static/js/pages/reports.js"></script>
+<script src="/static/js/pages/reports.js?v=previa1"></script>
 {% endblock %}

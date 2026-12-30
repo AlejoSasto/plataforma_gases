@@ -113,6 +113,7 @@ PDF_MISSED = "Omitidos"
 PDF_UNNECESSARY = "Innecesarios"
 PDF_SAMPLE = "Avisos evaluados"
 PDF_HOURS = "{n} h"
+PDF_TRUNCATED = "Aquí van los {n} avisos más recientes de {total}. El Excel los trae todos."
 
 BRAND = "Vigía"
 BRAND_SUB = "Gases en la mina"
@@ -532,6 +533,8 @@ TABLERO_UI = {
     "ultimos": "Últimos datos",
     "h24": "24 h",
     "lecturas": "Lecturas",
+    "avisos": "Avisos del periodo",
+    "calor_help": "Mientras más intenso el color, más cerca estuvo del primer límite. En blanco no hubo lecturas.",
     "pico": "Pico máximo",
     "all_zones": "Todas las zonas",
     "apply": "Aplicar",
@@ -599,6 +602,9 @@ ACTIONS = {
     "days_7": "7 días",
     "days_30": "30 días",
     "days_90": "90 días",
+    "all_record": "Todo el registro",
+    "from": "Desde",
+    "to": "Hasta",
     "previous": "Anteriores",
     "next": "Siguientes",
     "back": "Volver",
@@ -677,7 +683,18 @@ REPORTS_UI = {
     "period_label": "Periodo",
     "period_7": "7 días",
     "period_30": "30 días",
-    "period_month": "Este mes",
+    "period_90": "90 días",
+    "period_month": "Último mes con datos",
+    "period_all": "Todo el registro",
+    "period_help": "Hay lecturas entre {desde} y {hasta}. Los botones cuentan desde la última lectura.",
+    "kpi_readings": "Lecturas del periodo",
+    "no_alerts_note": "En este periodo hubo lecturas pero ningún aviso. El informe lo deja por escrito.",
+    "reliability_empty": "Todavía no hay avisos evaluados. Este informe se arma cuando el turno marca si los avisos acertaron.",
+    "preview_pdf": "Así queda el PDF",
+    "preview_open": "Abrir en otra pestaña",
+    "preview_xlsx": "Ver cómo queda el Excel",
+    "preview_rows": "Primeras {n} de {total} filas de la hoja de datos. Hojas del archivo: {hojas}.",
+    "preview_no_rows": "La hoja de datos queda vacía porque no hubo avisos. Las otras hojas sí llevan cifras.",
     "period_custom": "Personalizado",
     "from": "Desde",
     "to": "Hasta",
@@ -846,6 +863,10 @@ AVISOS_UI = {
     "origin_live": "En vivo",
     "origin_historic": "Histórico",
     "tab_aria": "Estado de avisos",
+    "none_open_title": "No hay avisos abiertos ahora",
+    "none_open_text": "Los avisos de las lecturas cargadas ya están cerrados. Los encuentras en Cerrados.",
+    "none_seen_title": "No hay avisos marcados como vistos",
+    "see_closed": "Ver los {n} avisos cerrados",
 }
 
 ZONAS_UI = {
@@ -874,8 +895,16 @@ SENSOR_UI = {
 }
 
 HISTORIAL_UI = {
-    "pick_title": "Elige una zona para ver cómo se comportaron sus gases.",
-    "pick_text": "Selecciona zona y periodo. Los avisos del periodo aparecen marcados en la serie.",
+    "available": "Hay lecturas entre {desde} y {hasta}.",
+    "showing": "Lecturas del {desde} al {hasta}. Las franjas marcan los avisos del periodo.",
+    "peaks_minuto": "Cada punto es el valor más alto del minuto (en oxígeno, el más bajo).",
+    "peaks_hora": "Cada punto es el valor más alto de la hora (en oxígeno, el más bajo).",
+    "peaks_dia": "Cada punto es el valor más alto del día (en oxígeno, el más bajo).",
+    "peaks_semana": "Cada punto es el valor más alto de la semana (en oxígeno, el más bajo).",
+    "summary": "{n} lecturas · mínimo {min} · máximo {max} {unidad}",
+    "alerts": "{n} avisos en el periodo",
+    "alerts_none": "Sin avisos en el periodo",
+    "empty_title": "No hay lecturas en ese periodo",
 }
 
 SALA_UI = {
@@ -1190,6 +1219,20 @@ def confidence_phrase(level: str | None) -> str:
     return "Estimación en revisión"
 
 
+LIMIT_METRIC = {
+    "instantaneo": "",
+    "twa_8h": "promedio de 8 horas",
+    "stel_15min": "promedio de 15 minutos",
+}
+
+
+def limit_label(level: str, metric: str, value: float, unit: str) -> str:
+    """Etiqueta de un límite en un gráfico: nivel, valor y sobre qué promedio aplica."""
+    detail = LIMIT_METRIC.get(metric, "")
+    text = f"{status_word(level)} · {number_es(value)} {unit}".strip()
+    return f"{text} ({detail})" if detail else text
+
+
 def missing_since(minutes: int) -> str:
     return f"Este sensor no ha enviado datos desde hace {minutes} min"
 
@@ -1378,6 +1421,8 @@ def client_strings() -> dict[str, Any]:
         "download": dict(DOWNLOAD_UI),
         "charts": {
             "empty": CHART_EMPTY,
+            "now": "Ahora",
+            "alerts": "Avisos",
             "empty_lead": CHART_EMPTY_LEAD,
             "empty_generic": CHART_EMPTY_GENERIC,
         },

@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -24,7 +23,6 @@ from app.modules.sensors_ingestion.models import (
 from app.modules.users.models import User
 from app.shared.gas_catalog import canonicalize_gas_type, display_gas
 
-BOGOTA = ZoneInfo("America/Bogota")
 MAX_ROWS = 200
 MAX_DAYS = 400
 
@@ -90,7 +88,8 @@ def _iso(value: datetime | None) -> str | None:
 
 
 def _bucket(moment: datetime, aggregation: str) -> str:
-    local = _as_utc(moment).astimezone(BOGOTA)
+    # Hora de pared del detector: no se convierte (ver app/shared/reading_dates.py).
+    local = _as_utc(moment)
     if aggregation == "hora":
         return local.strftime("%Y-%m-%d %H:00")
     if aggregation == "dia":
@@ -193,7 +192,7 @@ def series_summary(
 
 
 def _group_key(moment: datetime, sensor: Sensor, mode: str, instrument_name: str) -> str:
-    local = _as_utc(moment).astimezone(BOGOTA)
+    local = _as_utc(moment)
     if mode == "semana":
         year, week, _ = local.isocalendar()
         return f"{year}-W{week:02d}"

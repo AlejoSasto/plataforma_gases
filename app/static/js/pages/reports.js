@@ -9,13 +9,20 @@
   const preview = document.getElementById("report-preview");
   const msg = document.getElementById("report-msg");
 
-  function todayISO() {
-    return new Date().toISOString().slice(0, 10);
+  /* Los periodos se cuentan desde la última lectura, no desde hoy: con datos
+     históricos, «últimos 30 días» desde hoy siempre salía vacío. */
+  const dataMin = form.getAttribute("data-min") || "";
+  const dataMax = form.getAttribute("data-max") || "";
+
+  function lastDay() {
+    if (dataMax) return dataMax;
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
   }
   function shiftDays(n) {
-    return new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+    return new Date(Date.parse(lastDay() + "T00:00:00Z") - n * 864e5).toISOString().slice(0, 10);
   }
-  if (end) end.value = todayISO();
+  if (end) end.value = lastDay();
   if (start) start.value = shiftDays(30);
 
   function rtype() {
@@ -28,7 +35,7 @@
     if (periodFields) periodFields.classList.toggle("hidden", !needsPeriod);
     if (start) start.required = needsPeriod;
     if (end) end.required = needsPeriod;
-    if (xlsxBtn) xlsxBtn.classList.toggle("hidden", rtype() !== "ejecutivo");
+    if (xlsxBtn) xlsxBtn.classList.toggle("hidden", rtype() === "confiabilidad");
   }
 
   function setPeriodActive(activeBtn) {
@@ -40,6 +47,8 @@
   }
 
   function triggerPeriodo() {
+    /* Mientras llega la vista previa del nuevo periodo no se descarga el anterior. */
+    setDownloadEnabled(false);
     if (window.htmx) htmx.trigger(document.body, "vigia:periodo");
   }
 
@@ -54,12 +63,14 @@
     btn.addEventListener("click", () => {
       const key = btn.getAttribute("data-period");
       if (key === "month") {
-        const now = new Date();
-        start.value = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
-        end.value = todayISO();
+        start.value = lastDay().slice(0, 8) + "01";
+        end.value = lastDay();
+      } else if (key === "all") {
+        start.value = dataMin || shiftDays(365);
+        end.value = lastDay();
       } else {
         start.value = shiftDays(parseInt(key, 10));
-        end.value = todayISO();
+        end.value = lastDay();
       }
       setPeriodActive(btn);
       triggerPeriodo();
@@ -89,12 +100,19 @@
     });
   }
 
-  start.addEventListener("change", triggerPeriodo);
-  end.addEventListener("change", triggerPeriodo);
+  [start, end].forEach(function (input) {
+    input.addEventListener("change", function () {
+      setPeriodActive(null);
+      triggerPeriodo();
+    });
+  });
 
   syncType();
   const defaultPeriod = document.querySelector('[data-period="30"]');
   if (defaultPeriod) setPeriodActive(defaultPeriod);
+  /* htmx registra sus escuchas al cargar la página: el primer pedido va después. */
+  if (document.readyState === "complete") triggerPeriodo();
+  else window.addEventListener("load", triggerPeriodo);
 
   async function generate(formato, btn) {
     if (msg) msg.textContent = "";
@@ -105,7 +123,7 @@
     const nombre = "informe-" + type + "." + ext;
     if (type === "alertas") {
       url = "/api/reports/alertas";
-      body = { start: start.value, end: end.value };
+      body = { start: start.value, end: end.value, formato: formato || "pdf" };
     } else if (type === "ejecutivo") {
       url = "/api/reports/ejecutivo";
       body = { start: start.value, end: end.value, formato: formato || "pdf" };

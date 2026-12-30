@@ -35,6 +35,8 @@
   });
 
   document.addEventListener("submit", function (e) {
+    /* Formularios que se envían sin recargar: no hay navegación que limpie la espera. */
+    if (e.defaultPrevented) return;
     var method = (e.target.method || "get").toLowerCase();
     if (method === "get") start();
   });

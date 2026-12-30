@@ -45,6 +45,7 @@ def train_models(
         job=TrainingJobResponse(**result["job"]),
         models=[ModelRegistryResponse(**m) for m in result["models"]],
         best_model_id=result["best_model_id"],
+        skipped=result.get("skipped") or [],
     )
 
 

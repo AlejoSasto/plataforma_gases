@@ -85,6 +85,8 @@
     return [p.t, p.lo, p.hi];
   }
 
+  /* Las lecturas guardan la hora que marcó el detector, rotulada como UTC.
+     Se escribe tal cual: convertirla a otra zona la correría cinco horas. */
   function fmtTime(iso) {
     if (!iso) return "";
     const d = new Date(iso);
@@ -92,7 +94,53 @@
       hour: "2-digit",
       minute: "2-digit",
       hour12: false,
-      timeZone: "America/Bogota",
+      timeZone: "UTC",
+    });
+  }
+
+  function fmtDay(iso) {
+    if (!iso) return "";
+    return new Date(iso).toLocaleDateString("es-CO", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+  }
+
+  function fmtMoment(iso) {
+    const d = new Date(iso);
+    return d.getUTCHours() || d.getUTCMinutes() ? fmtDay(iso) + " " + fmtTime(iso) : fmtDay(iso);
+  }
+
+  /* Eje de tiempo: horas en tramos cortos, fechas en tramos largos. */
+  function timeAxis(points) {
+    let min = Infinity;
+    let max = -Infinity;
+    (points || []).forEach(function (p) {
+      const v = +new Date(p[0]);
+      if (v < min) min = v;
+      if (v > max) max = v;
+    });
+    const long = max - min > 36 * 36e5;
+    return {
+      type: "time",
+      splitLine: { show: false },
+      axisLabel: {
+        hideOverlap: true,
+        formatter: function (v) { return long ? fmtDay(v) : fmtTime(v); },
+      },
+    };
+  }
+
+  function limitLines(items) {
+    return (items || []).map(function (th) {
+      const color = cssVar("--st-" + (th.level || "vigilar"), cssVar("--st-vigilar", "#B08000"));
+      return {
+        yAxis: th.value,
+        lineStyle: { color: color, type: "dashed" },
+        label: { formatter: th.label, position: "insideStartTop", color: color },
+      };
     });
   }
 
@@ -133,11 +181,14 @@
     }
   }
 
-  function baseOption() {
+  function baseOption(unit) {
     const text = cssVar("--text-2", "#455061");
     const border = cssVar("--border", "#DDE2E8");
     const accent = cssVar("--chart-expected", cssVar("--accent", "#0E5A6B"));
+    const suffix = unit ? " " + unit : "";
+    const val = function (p) { return Array.isArray(p.value) ? p.value[1] : p.value; };
     return {
+      useUTC: true,
       textStyle: { fontFamily: cssVar("--font-ui", "IBM Plex Sans, Segoe UI, sans-serif"), color: text },
       grid: { left: 48, right: 16, top: 24, bottom: 32 },
       tooltip: {
@@ -149,16 +200,17 @@
             .filter((p) => p.seriesName !== "rango")
             .map((p) => {
               if (p.seriesName === "esperado") {
-                return `A las ${t} se esperan ${fmtNum(p.data)} %`;
+                return `A las ${t} se esperan ${fmtNum(val(p))}${suffix}`;
               }
               if (p.seriesName === "medido") {
-                return `A las ${t} el sensor marca ${fmtNum(p.data)} %`;
+                return `A las ${t} el sensor marca ${fmtNum(val(p))}${suffix}`;
               }
-              return `${p.seriesName}: ${fmtNum(p.data)}`;
+              return `${p.seriesName}: ${fmtNum(val(p))}`;
             });
-          const band = params.find((p) => p.seriesName === "rango");
-          if (band && Array.isArray(band.data)) {
-            bits.push(`rango probable ${fmtNum(band.data[0])}–${fmtNum(band.data[1])} %`);
+          const band = params.filter((p) => p.seriesName === "rango");
+          if (band.length === 2 && val(band[0]) != null && val(band[1]) != null) {
+            const lo = Number(val(band[0]));
+            bits.push(`rango probable ${fmtNum(lo)}–${fmtNum(lo + Number(val(band[1])))}${suffix}`);
           }
           return bits.join("<br>");
         },
@@ -193,14 +245,15 @@
     const markLine = {
       symbol: "none",
       lineStyle: { color: cssVar("--text-3", "#5B6676") },
-      data: [{ xAxis: data.now || data.reference_time, label: { formatter: "Ahora" } }].concat(
+      data: [{ xAxis: data.now || data.reference_time, label: { formatter: t("charts.now") } }].concat(
         (data.thresholds || []).map((th) => ({
           yAxis: th.value,
           label: { formatter: th.label, position: "insideEndTop" },
         }))
       ),
     };
-    const opt = Object.assign(baseOption(), {
+    const opt = Object.assign(baseOption(data.unit), {
+      xAxis: timeAxis(measured.concat(expected)),
       series: [
         {
           name: "rango",
@@ -264,19 +317,45 @@
     }
     dispose(el);
     const chart = initChart(el);
-    const markArea = (data.alert_windows || []).map((w) => [
-      { xAxis: w.start, itemStyle: { color: "rgba(217,96,26,0.12)" } },
-      { xAxis: w.end },
-    ]);
-    const opt = Object.assign(baseOption(), {
-      dataZoom: [{ type: "inside" }, { type: "slider", height: 18 }],
+    /* Un aviso de minutos sería invisible en un tramo de meses: se le da un ancho mínimo. */
+    const times = measured.map(function (p) { return +new Date(p[0]); });
+    const minWidth = Math.max((times[times.length - 1] - times[0]) / 300, 60000);
+    const markArea = (data.alert_windows || []).map((w) => {
+      const from = +new Date(w.start);
+      return [
+        { xAxis: from, itemStyle: { color: "rgba(217,96,26,0.18)" } },
+        { xAxis: Math.max(+new Date(w.end), from + minWidth) },
+      ];
+    });
+    const unit = data.unit ? " " + data.unit : "";
+    const opt = Object.assign(baseOption(data.unit), {
+      grid: { left: 48, right: 16, top: 24, bottom: 56, containLabel: true },
+      tooltip: {
+        trigger: "axis",
+        formatter: function (params) {
+          if (!params || !params.length) return "";
+          const p = params[0];
+          return fmtMoment(p.value[0]) + "<br><strong>" + fmtNum(p.value[1]) + unit + "</strong>";
+        },
+      },
+      xAxis: timeAxis(measured),
+      dataZoom: [
+        { type: "inside" },
+        { type: "slider", height: 18, bottom: 6, labelFormatter: function (v) { return fmtDay(v); } },
+      ],
       series: [
         {
           name: "medido",
           type: "line",
           data: measured,
-          showSymbol: false,
-          lineStyle: { width: 2.2, color: cssVar("--chart-measured", "#14191F") },
+          showSymbol: measured.length <= 60,
+          itemStyle: { color: cssVar("--chart-measured", "#14191F") },
+          lineStyle: { width: 1.6, color: cssVar("--chart-measured", "#14191F") },
+          markLine: {
+            symbol: "none",
+            silent: true,
+            data: limitLines(data.thresholds),
+          },
           markArea: { data: markArea, silent: true },
         },
       ],
@@ -353,39 +432,50 @@
     }
     dispose(el);
     const chart = initChart(el);
+    /* Los límites solo se dibujan con un gas: con varios, cada uno tiene su escala. */
+    const single = gases.length === 1;
+    const all = [];
     const series = gases.map(function (gas, idx) {
       const pts = (gas.puntos || []).map(function (p) {
         return [p[0], p[1]];
       });
-      const lim = gas.limite || {};
-      const areas = [];
-      if (lim.vigilar) {
-        areas.push([
-          { yAxis: 0, itemStyle: { color: cssVar("--st-vigilar-soft", "rgba(253,243,211,.35)") } },
-          { yAxis: lim.vigilar },
-        ]);
-      }
+      all.push.apply(all, pts);
       return {
         name: (gas.codigo || "") + (gas.unidad ? " (" + gas.unidad + ")" : ""),
         type: "line",
         data: pts,
-        showSymbol: false,
+        showSymbol: pts.length <= 60,
         connectNulls: false,
+        /* La paleta tiene seis colores: el séptimo gas repetía el del primero. */
+        itemStyle: idx >= 6 ? { color: cssVar("--text", "#132420") } : undefined,
         lineStyle: { width: 2 },
-        markArea: areas.length ? { silent: true, data: areas } : undefined,
+        markLine: single
+          ? { symbol: "none", silent: true, data: limitLines(gas.limites) }
+          : undefined,
         z: 2 + idx,
       };
     });
     const opt = {
+      useUTC: true,
       aria: { enabled: true, decal: { show: false } },
       legend: { top: 0, left: 0, type: "scroll" },
       grid: { left: 48, right: 16, top: 36, bottom: data.agrupado === "hora" ? 32 : 56, containLabel: true },
-      tooltip: { trigger: "axis" },
-      xAxis: { type: "time", splitLine: { show: false } },
+      tooltip: {
+        trigger: "axis",
+        formatter: function (params) {
+          if (!params || !params.length) return "";
+          return [fmtMoment(params[0].value[0])]
+            .concat(params.map(function (p) {
+              return p.marker + p.seriesName + ": " + fmtNum(p.value[1]);
+            }))
+            .join("<br>");
+        },
+      },
+      xAxis: timeAxis(all),
       yAxis: { type: "value", splitLine: { show: true } },
       dataZoom:
         data.agrupado !== "hora"
-          ? [{ type: "inside" }, { type: "slider", height: 18, bottom: 4 }]
+          ? [{ type: "inside" }, { type: "slider", height: 18, bottom: 4, labelFormatter: function (v) { return fmtDay(v); } }]
           : [{ type: "inside" }],
       series: series,
     };
@@ -442,7 +532,8 @@
     dispose(el);
     const chart = initChart(el);
     const vals = (data.valores || []).map(function (v) {
-      return [v[0], v[1], v[2]];
+      /* El servidor manda [zona, hora, valor]; el eje X son las horas. */
+      return [v[1], v[0], v[2] == null ? "-" : v[2]];
     });
     chart.setOption(
       {

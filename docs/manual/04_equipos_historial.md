@@ -12,7 +12,7 @@ En Equipos está la lista de detectores. Abre uno para ver sus gases y la serie 
 
 ## Buscar por fechas
 
-En Historial elige el gas, el equipo y las fechas. El rango se ajusta a los días en los que sí hay lecturas.
+En Historial elige un periodo rápido, Todo el registro o las fechas Desde y Hasta, y si quieres una zona. Pulsa Ver. Debajo de las fechas la pantalla dice entre qué días hay lecturas. Verás una gráfica por gas, con sus límites y los avisos del periodo.
 
 ## Descargar datos
 

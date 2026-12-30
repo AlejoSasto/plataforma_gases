@@ -49,6 +49,7 @@ class TrainResponse(BaseModel):
     job: TrainingJobResponse
     models: list[ModelRegistryResponse]
     best_model_id: Optional[int] = None
+    skipped: list[dict[str, str]] = Field(default_factory=list)
 
 
 class ModelCompareItem(BaseModel):

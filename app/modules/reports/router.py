@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from datetime import date
+from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from app.modules.reports import service as reports_service
 from app.modules.reports.schemas import (
@@ -42,11 +43,38 @@ def list_reports(
     )
 
 
+@router.get("/previa.pdf")
+def preview_pdf(
+    db: DbSession,
+    user: CurrentUser,
+    _: CanExport,
+    tipo: str = Query("alertas"),
+    desde: Optional[date] = None,
+    hasta: Optional[date] = None,
+) -> Response:
+    """El mismo PDF que se descargaría, sin guardarlo ni registrarlo como informe."""
+    content = reports_service.build_report(db, user, tipo, desde, hasta, "pdf")
+    return Response(
+        content=content,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": 'inline; filename="vista-previa.pdf"',
+            "Cache-Control": "no-store",
+            # Solo se puede incrustar dentro de la propia aplicación.
+            "X-Frame-Options": "SAMEORIGIN",
+            "Content-Security-Policy": (
+                "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+                "object-src 'self'; frame-ancestors 'self'"
+            ),
+        },
+    )
+
+
 @router.post("/alertas", response_model=ReportCreateResponse)
 def post_alertas(
     body: PeriodRequest, db: DbSession, user: CurrentUser, _: CanExport
 ) -> ReportCreateResponse:
-    report = reports_service.create_alertas_report(db, user, body.start, body.end)
+    report = reports_service.create_alertas_report(db, user, body.start, body.end, body.formato)
     return ReportCreateResponse(report=ReportResponse(**report))
 
 

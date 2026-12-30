@@ -4,11 +4,9 @@ from __future__ import annotations
 
 from datetime import datetime, time, timezone
 from typing import Literal
-from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, Field, field_validator
 
-BOGOTA = ZoneInfo("America/Bogota")
 
 Nivel = Literal["vigilar", "actuar", "evacuar", "normal"]
 Origen = Literal["en_vivo", "historico"]
@@ -28,7 +26,8 @@ def _parse_day(value: str, *, end: bool) -> datetime:
     except ValueError as exc:
         raise ValueError("La fecha debe ir como AAAA-MM-DD") from exc
     clock = time(23, 59, 59) if end else time(0, 0, 0)
-    return datetime.combine(day.date(), clock, tzinfo=BOGOTA).astimezone(timezone.utc)
+    # Se compara con lecturas y avisos, que guardan la hora de pared rotulada UTC.
+    return datetime.combine(day.date(), clock, tzinfo=timezone.utc)
 
 
 class Periodo(BaseModel):

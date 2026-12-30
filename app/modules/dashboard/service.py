@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Optional
 
-from sqlalchemy import func
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from app.modules.alerts.models import Alert
@@ -23,6 +23,7 @@ from app.shared.formatting import (
     display_site_name,
     format_datetime_short,
     format_reading_value,
+    format_system_time,
 )
 from app.shared.gas_catalog import canonicalize_gas_type, thesis_priority_gases
 
@@ -456,8 +457,8 @@ def ingeniero_snapshot(db: Session) -> dict[str, Any]:
             {
                 "id": r.id,
                 "status": r.status,
-                "started_at": format_datetime_short(r.started_at),
-                "finished_at": format_datetime_short(r.finished_at),
+                "started_at": format_system_time(r.started_at),
+                "finished_at": format_system_time(r.finished_at),
                 "rows_ingested": r.rows_ingested,
                 "rows_rejected": r.rows_rejected,
             }
@@ -473,7 +474,7 @@ def ingeniero_snapshot(db: Session) -> dict[str, Any]:
                 "family": (m.params or {}).get("family"),
                 "task": (m.params or {}).get("task"),
                 "metrics": m.metrics or {},
-                "trained_at": format_datetime_short(m.trained_at),
+                "trained_at": format_system_time(m.trained_at),
             }
             for m in models
         ],
@@ -481,8 +482,8 @@ def ingeniero_snapshot(db: Session) -> dict[str, Any]:
             {
                 "id": j.id,
                 "status": j.status,
-                "started_at": format_datetime_short(j.started_at),
-                "finished_at": format_datetime_short(j.finished_at),
+                "started_at": format_system_time(j.started_at),
+                "finished_at": format_system_time(j.finished_at),
             }
             for j in jobs
         ],
@@ -728,7 +729,23 @@ def shift_review(
     end_utc = end_local.astimezone(timezone.utc)
 
     scope = scoped_site_ids(db, user) if user is not None else None
-    q = db.query(Alert).filter(Alert.created_at >= start_utc, Alert.created_at < end_utc)
+    # Los avisos históricos guardan la hora de pared de la medición; los demás, UTC real.
+    start_wall = start_local.replace(tzinfo=timezone.utc)
+    end_wall = end_local.replace(tzinfo=timezone.utc)
+    q = db.query(Alert).filter(
+        or_(
+            and_(
+                Alert.origin == "historico",
+                Alert.created_at >= start_wall,
+                Alert.created_at < end_wall,
+            ),
+            and_(
+                Alert.origin != "historico",
+                Alert.created_at >= start_utc,
+                Alert.created_at < end_utc,
+            ),
+        )
+    )
     if scope is not None:
         if not scope:
             alerts: list[Alert] = []

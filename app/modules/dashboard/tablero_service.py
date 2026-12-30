@@ -9,12 +9,12 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.modules.alerts.models import Alert
-from app.modules.catalog import repository as catalog_repo
-from app.modules.sensors_ingestion.models import GasReading, ReadingGrid, Sensor, Site
+from app.modules.sensors_ingestion.models import GasReading, Sensor, Site
 from app.modules.sensors_ingestion.query import data_bounds
 from app.shared import copy
 from app.shared.formatting import display_sensor_code, display_site_name, format_datetime_short
 from app.shared.gas_catalog import display_gas
+from app.shared.limits import limits_in_unit
 
 MAX_POINTS = 1500
 EXPORT_ROW_LIMIT = 200_000
@@ -51,6 +51,20 @@ def _filter_ids(db: Session, ids: list[int], *, site_id: int | None) -> list[int
     ]
 
 
+def _parse_bound(raw: str | None, *, end: bool = False) -> datetime | None:
+    """Fecha del filtro. Un «hasta» sin hora incluye el día completo."""
+    if not raw or not str(raw).strip():
+        return None
+    text = str(raw).strip()
+    try:
+        value = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if end and len(text) <= 10:
+        value = value.replace(hour=23, minute=59, second=59, microsecond=999999)
+    return value.replace(tzinfo=timezone.utc)
+
+
 def resolve_range(
     db: Session,
     sensor_ids: list[int],
@@ -67,27 +81,23 @@ def resolve_range(
     if start_bound and start_bound.tzinfo is None:
         start_bound = start_bound.replace(tzinfo=timezone.utc)
 
-    if desde and hasta:
-        try:
-            d0 = datetime.fromisoformat(desde).replace(tzinfo=timezone.utc)
-            d1 = datetime.fromisoformat(hasta).replace(tzinfo=timezone.utc)
-            return d0, d1, "custom"
-        except ValueError:
-            pass
+    d0 = _parse_bound(desde)
+    d1 = _parse_bound(hasta, end=True)
+    if d0 or d1:
+        # Con una sola fecha, el otro extremo es el primer o el último dato.
+        d0 = d0 or start_bound or end_bound
+        d1 = d1 or end_bound
+        if d0 > d1:
+            d0, d1 = _parse_bound(hasta) or d1, _parse_bound(desde, end=True) or d0
+        return d0, d1, "custom"
     span = hours if hours else 24
     return end_bound - timedelta(hours=span), end_bound, "ultimos"
 
 
-def _limits_for_gas(db: Session, gas_code: str, at: datetime) -> dict[str, float | None]:
-    lim: dict[str, float | None] = {"vigilar": None, "actuar": None, "evacuar": None}
-    for row in catalog_repo.thresholds_for_gas(db, gas_code, at=at):
-        if row.level in lim:
-            lim[row.level] = float(row.value)
-    return lim
-
-
-def _pick_trunc(d0: datetime, d1: datetime) -> tuple[str, str]:
+def _pick_trunc(d0: datetime, d1: datetime, *, fine: bool = False) -> tuple[str, str]:
     span_h = max((d1 - d0).total_seconds() / 3600.0, 1.0)
+    if fine and span_h <= 25:
+        return "minute", "minuto"
     if span_h <= MAX_POINTS:
         return "hour", "hora"
     if span_h / 24 <= MAX_POINTS:
@@ -119,9 +129,14 @@ def kpis(
     site_id: int | None = None,
 ) -> dict[str, Any]:
     ids = _filter_ids(db, _sensor_ids(db, user), site_id=site_id)
+    start_bound, end_bound = data_bounds(db, ids)
+    data_min = start_bound.date().isoformat() if start_bound else ""
+    data_max = end_bound.date().isoformat() if end_bound else ""
     d0, d1, mode = resolve_range(db, ids, desde=desde, hasta=hasta, hours=hours)
     if d0 is None or d1 is None or not ids:
         return {
+            "data_min": data_min,
+            "data_max": data_max,
             "empty": True,
             "mode": mode,
             "lecturas": 0,
@@ -178,6 +193,8 @@ def kpis(
         }
 
     return {
+        "data_min": data_min,
+        "data_max": data_max,
         "empty": lecturas == 0,
         "mode": mode,
         "lecturas": int(lecturas),
@@ -187,7 +204,7 @@ def kpis(
         "pico": pico,
         "desde": d0.isoformat(),
         "hasta": d1.isoformat(),
-        "hasta_label": format_datetime_short(d1),
+        "hasta_label": format_datetime_short(min(d1, end_bound) if end_bound else d1),
     }
 
 
@@ -200,29 +217,38 @@ def serie(
     hours: int | None = None,
     site_id: int | None = None,
     gas: str | None = None,
+    peaks: bool = False,
 ) -> dict[str, Any]:
+    """Serie por gas y unidad.
+
+    Se leen las mediciones tal como llegaron: la rejilla regular de lecturas está casi
+    vacía en los históricos y dejaba los gráficos sin puntos.
+
+    ``peaks``: en vez del promedio, el valor más desfavorable de cada tramo (el más
+    alto; en oxígeno, el más bajo), para que agrupar no esconda un pico.
+    """
     ids = _filter_ids(db, _sensor_ids(db, user), site_id=site_id)
     d0, d1, _mode = resolve_range(db, ids, desde=desde, hasta=hasta, hours=hours)
     if d0 is None or d1 is None or not ids:
         return _empty_chart({"gases": [], "agrupado": "hora"})
 
-    trunc, agrupado = _pick_trunc(d0, d1)
-    bucket = func.date_trunc(trunc, ReadingGrid.ts)
-
+    trunc, agrupado = _pick_trunc(d0, d1, fine=peaks)
+    bucket = func.date_trunc(trunc, GasReading.tiempo_inicio)
     q = (
         db.query(
             Sensor.gas_type,
             Sensor.unit,
             bucket.label("bucket"),
-            func.avg(ReadingGrid.value),
+            func.avg(GasReading.leyendo),
+            func.min(GasReading.leyendo),
+            func.max(GasReading.leyendo),
+            func.count(GasReading.id),
         )
-        .join(ReadingGrid, ReadingGrid.sensor_id == Sensor.id)
+        .join(GasReading, GasReading.sensor_id == Sensor.id)
         .filter(
-            ReadingGrid.sensor_id.in_(ids),
-            ReadingGrid.ts >= d0,
-            ReadingGrid.ts <= d1,
-            ReadingGrid.is_missing.is_(False),
-            ReadingGrid.value.isnot(None),
+            GasReading.sensor_id.in_(ids),
+            GasReading.tiempo_inicio >= d0,
+            GasReading.tiempo_inicio <= d1,
         )
         .group_by(Sensor.gas_type, Sensor.unit, bucket)
         .order_by(Sensor.gas_type, bucket)
@@ -231,58 +257,117 @@ def serie(
     if gas_codes:
         q = q.filter(Sensor.gas_type.in_(gas_codes))
 
-    rows = q.all()
-    if not rows:
-        bucket_gr = func.date_trunc(trunc, GasReading.tiempo_inicio)
-        q2 = (
-            db.query(
-                Sensor.gas_type,
-                Sensor.unit,
-                bucket_gr.label("bucket"),
-                func.avg(GasReading.leyendo),
-            )
-            .join(GasReading, GasReading.sensor_id == Sensor.id)
-            .filter(
-                GasReading.sensor_id.in_(ids),
-                GasReading.tiempo_inicio >= d0,
-                GasReading.tiempo_inicio <= d1,
-                GasReading.leyendo.isnot(None),
-            )
-            .group_by(Sensor.gas_type, Sensor.unit, bucket_gr)
-            .order_by(Sensor.gas_type, bucket_gr)
-        )
-        if gas_codes:
-            q2 = q2.filter(Sensor.gas_type.in_(gas_codes))
-        rows = q2.all()
-
-    by_gas: dict[str, dict[str, Any]] = {}
-    for gas_type, unit, ts_bucket, avg_val in rows:
+    # Un mismo gas puede medirse en dos unidades (CH₄ en %vol y %LEL): no se mezclan.
+    by_gas: dict[tuple[str, str], dict[str, Any]] = {}
+    for gas_type, unit, ts_bucket, avg_val, min_val, max_val, count in q.all():
         if gas_type is None or ts_bucket is None or avg_val is None:
             continue
         code = str(gas_type)
         slot = by_gas.setdefault(
-            code,
-            {"codigo": display_gas(code), "unidad": unit or "", "puntos": [], "raw": code},
+            (code, unit or ""), {"puntos": [], "lecturas": 0, "min": None, "max": None}
         )
-        t = ts_bucket
-        if t.tzinfo is None:
-            t = t.replace(tzinfo=timezone.utc)
-        slot["puntos"].append([t.isoformat(), round(float(avg_val), 4)])
+        value = avg_val
+        if peaks:
+            value = min_val if code == "O2" else max_val
+        slot["puntos"].append([_iso_utc(ts_bucket), round(float(value), 4)])
+        slot["lecturas"] += int(count)
+        slot["min"] = float(min_val) if slot["min"] is None else min(slot["min"], float(min_val))
+        slot["max"] = float(max_val) if slot["max"] is None else max(slot["max"], float(max_val))
 
-    gases: list[dict[str, Any]] = []
-    for code, payload in sorted(by_gas.items(), key=lambda item: item[0]):
-        puntos = _downsample(payload["puntos"])
-        limits = _limits_for_gas(db, payload["raw"], d1)
-        gases.append(
-            {
-                "codigo": payload["codigo"],
-                "unidad": payload["unidad"],
-                "limite": limits,
-                "puntos": puntos,
-            }
-        )
-
+    gases = [
+        {
+            "raw": code,
+            "codigo": display_gas(code),
+            "unidad": unit,
+            "limites": limits_in_unit(db, code, unit),
+            "puntos": _downsample(payload["puntos"]),
+            "lecturas": payload["lecturas"],
+            "min": payload["min"],
+            "max": payload["max"],
+        }
+        for (code, unit), payload in sorted(by_gas.items(), key=lambda item: item[0])
+    ]
     return {"empty": not gases, "gases": gases, "agrupado": agrupado}
+
+
+def _iso_utc(value: datetime) -> str:
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.isoformat()
+
+
+HISTORY_MAX_WINDOWS = 400
+
+
+def historial(
+    db: Session,
+    user,
+    *,
+    desde: str | None = None,
+    hasta: str | None = None,
+    hours: int | None = None,
+    site_id: int | None = None,
+) -> dict[str, Any]:
+    """Un gráfico por gas con sus límites y los avisos del periodo marcados."""
+    ids = _filter_ids(db, _sensor_ids(db, user), site_id=site_id)
+    start_bound, end_bound = data_bounds(db, ids)
+    d0, d1, mode = resolve_range(db, ids, desde=desde, hasta=hasta, hours=hours)
+    out: dict[str, Any] = {
+        "empty": True,
+        "mode": mode,
+        "gases": [],
+        "data_min": start_bound.date().isoformat() if start_bound else "",
+        "data_max": end_bound.date().isoformat() if end_bound else "",
+    }
+    if d0 is None or d1 is None or not ids:
+        return out
+    data = serie(
+        db, user, desde=d0.isoformat(), hasta=d1.isoformat(), site_id=site_id, peaks=True
+    )
+    windows: dict[tuple[str, str], list[dict[str, str]]] = {}
+    counts: dict[tuple[str, str], int] = {}
+    rows = (
+        db.query(Sensor.gas_type, Sensor.unit, Alert.created_at, Alert.resolved_at)
+        .join(Alert, Alert.sensor_id == Sensor.id)
+        .filter(Sensor.id.in_(ids), Alert.created_at >= d0, Alert.created_at <= d1)
+        .order_by(Alert.created_at.desc())
+        .all()
+    )
+    for gas_type, unit, created, resolved in rows:
+        key = (str(gas_type), unit or "")
+        counts[key] = counts.get(key, 0) + 1
+        bucket = windows.setdefault(key, [])
+        if len(bucket) < HISTORY_MAX_WINDOWS:
+            end = min(resolved, d1) if resolved and resolved > created else created
+            bucket.append({"start": _iso_utc(created), "end": _iso_utc(end)})
+    out.update(
+        {
+            "empty": data["empty"],
+            "agrupado": data["agrupado"],
+            "desde": d0.date().isoformat(),
+            "hasta": d1.date().isoformat(),
+            "desde_label": format_datetime_short(d0),
+            "hasta_label": format_datetime_short(d1),
+            "gases": [
+                {
+                    "nombre": item["codigo"],
+                    "unidad": item["unidad"],
+                    "lecturas": item["lecturas"],
+                    "min": item["min"],
+                    "max": item["max"],
+                    "avisos": counts.get((item["raw"], item["unidad"]), 0),
+                    "chart": {
+                        "measured": item["puntos"],
+                        "unit": item["unidad"],
+                        "thresholds": item["limites"],
+                        "alert_windows": windows.get((item["raw"], item["unidad"]), []),
+                    },
+                }
+                for item in data["gases"]
+            ],
+        }
+    )
+    return out
 
 
 def avisos_por_dia(
@@ -328,6 +413,20 @@ def avisos_por_dia(
     return {"empty": not dias, "dias": dias, "series": series}
 
 
+def _closeness(limits: list[dict[str, Any]], peak: float, low: float) -> float | None:
+    """Qué tan cerca estuvo del primer límite: 1 es justo en el límite."""
+    ratios: list[float] = []
+    for item in limits:
+        value = item["value"]
+        if value <= 0:
+            continue
+        if item["direction"] == "below":
+            ratios.append(value / low if low > 0 else 2.0)
+        else:
+            ratios.append(max(peak, 0.0) / value)
+    return max(ratios) if ratios else None
+
+
 def calor(
     db: Session,
     user,
@@ -342,68 +441,53 @@ def calor(
     if d0 is None or d1 is None or not ids:
         return _empty_chart({"zonas": [], "horas": [], "valores": []})
 
-    hour = func.extract("hour", ReadingGrid.ts).label("hora")
+    hour = func.extract("hour", GasReading.tiempo_inicio).label("hora")
     rows = (
         db.query(
             Site.id,
             Site.name,
             Sensor.gas_type,
+            Sensor.unit,
             hour,
-            func.max(ReadingGrid.value),
+            func.max(GasReading.leyendo),
+            func.min(GasReading.leyendo),
         )
-        .join(Sensor, Sensor.id == ReadingGrid.sensor_id)
+        .join(Sensor, Sensor.id == GasReading.sensor_id)
         .join(Site, Site.id == Sensor.site_id)
         .filter(
-            ReadingGrid.sensor_id.in_(ids),
-            ReadingGrid.ts >= d0,
-            ReadingGrid.ts <= d1,
-            ReadingGrid.is_missing.is_(False),
-            ReadingGrid.value.isnot(None),
+            GasReading.sensor_id.in_(ids),
+            GasReading.tiempo_inicio >= d0,
+            GasReading.tiempo_inicio <= d1,
         )
-        .group_by(Site.id, Site.name, Sensor.gas_type, hour)
+        .group_by(Site.id, Site.name, Sensor.gas_type, Sensor.unit, hour)
         .all()
     )
-    if not rows:
-        hour_gr = func.extract("hour", GasReading.tiempo_inicio).label("hora")
-        rows = (
-            db.query(
-                Site.id,
-                Site.name,
-                Sensor.gas_type,
-                hour_gr,
-                func.max(GasReading.leyendo),
-            )
-            .join(Sensor, Sensor.id == GasReading.sensor_id)
-            .join(Site, Site.id == Sensor.site_id)
-            .filter(
-                GasReading.sensor_id.in_(ids),
-                GasReading.tiempo_inicio >= d0,
-                GasReading.tiempo_inicio <= d1,
-                GasReading.leyendo.isnot(None),
-            )
-            .group_by(Site.id, Site.name, Sensor.gas_type, hour_gr)
-            .all()
-        )
 
     zonas_idx: dict[int, str] = {}
     horas = list(range(24))
     grid: dict[tuple[int, int], float] = {}
+    limits: dict[tuple[str, str], list[dict[str, Any]]] = {}
 
-    for site_id_row, site_name, gas_type, h, peak in rows:
+    for site_id_row, site_name, gas_type, unit, h, peak, low in rows:
         if site_id_row is None or h is None or peak is None or gas_type is None:
             continue
+        gas_key = (str(gas_type), unit or "")
+        if gas_key not in limits:
+            limits[gas_key] = limits_in_unit(db, *gas_key)
+        ratio = _closeness(limits[gas_key], float(peak), float(low))
+        if ratio is None:
+            continue
         zonas_idx[int(site_id_row)] = display_site_name(site_name)
-        lim = _limits_for_gas(db, str(gas_type), d1).get("vigilar")
-        ratio = float(peak) / lim if lim and lim > 0 else 0.0
         key = (int(site_id_row), int(h))
         grid[key] = max(grid.get(key, 0.0), ratio)
 
     zonas = [zonas_idx[i] for i in sorted(zonas_idx)]
-    zona_pos = {sid: index for index, sid in enumerate(sorted(zonas_idx))}
-    valores: list[list[float]] = []
-    for sid, index in zona_pos.items():
+    valores: list[list[Any]] = []
+    for index, sid in enumerate(sorted(zonas_idx)):
         for h in horas:
-            valores.append([index, h, round(grid.get((sid, h), 0.0), 3)])
+            # Sin lecturas a esa hora queda vacío: no es lo mismo que «cero gas».
+            value = grid.get((sid, h))
+            valores.append([index, h, None if value is None else round(value, 3)])
 
     return {
         "empty": not zonas_idx,
@@ -449,33 +533,18 @@ def ranking(
         return {"empty": not items, "items": items}
 
     read_rows = (
-        db.query(Sensor.id, Sensor.code, func.count(ReadingGrid.ts))
-        .join(ReadingGrid, ReadingGrid.sensor_id == Sensor.id)
+        db.query(Sensor.id, Sensor.code, func.count(GasReading.id))
+        .join(GasReading, GasReading.sensor_id == Sensor.id)
         .filter(
             Sensor.id.in_(ids),
-            ReadingGrid.ts >= d0,
-            ReadingGrid.ts <= d1,
-            ReadingGrid.is_missing.is_(False),
+            GasReading.tiempo_inicio >= d0,
+            GasReading.tiempo_inicio <= d1,
         )
         .group_by(Sensor.id, Sensor.code)
-        .order_by(func.count(ReadingGrid.ts).desc())
+        .order_by(func.count(GasReading.id).desc())
         .limit(10)
         .all()
     )
-    if not read_rows:
-        read_rows = (
-            db.query(Sensor.id, Sensor.code, func.count(GasReading.id))
-            .join(GasReading, GasReading.sensor_id == Sensor.id)
-            .filter(
-                Sensor.id.in_(ids),
-                GasReading.tiempo_inicio >= d0,
-                GasReading.tiempo_inicio <= d1,
-            )
-            .group_by(Sensor.id, Sensor.code)
-            .order_by(func.count(GasReading.id).desc())
-            .limit(10)
-            .all()
-        )
     items = [
         {"sensor_id": int(sid), "nombre": display_sensor_code(code), "valor": int(n)}
         for sid, code, n in read_rows

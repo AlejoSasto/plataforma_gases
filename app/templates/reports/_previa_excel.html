@@ -1,0 +1,15 @@
+{% if sheet.rows %}
+<p class="small text-body-secondary">{{ copy.REPORTS_UI.preview_rows.format(n=sheet.rows|length, total=sheet.total, hojas=sheet.sheets|join(", ")) }}</p>
+<div class="table-responsive">
+  <table class="table table-sm table-vigia">
+    <thead><tr>{% for c in sheet.columns %}<th scope="col">{{ c }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for row in sheet.rows %}
+      <tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="text-body-secondary mb-0">{{ copy.REPORTS_UI.preview_no_rows }}</p>
+{% endif %}

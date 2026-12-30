@@ -228,7 +228,7 @@ def totp_activar(body: TotpConfirm, db: DbSession, user: CurrentUser) -> dict:
 @router.get("/auth/sesiones")
 def listar_sesiones(db: DbSession, user: CurrentUser) -> dict:
     from app.modules.auth import repository as auth_repo
-    from app.shared.formatting import format_datetime_short
+    from app.shared.formatting import format_system_time
 
     rows = auth_repo.list_sessions(db, user.id)
     return {
@@ -237,7 +237,7 @@ def listar_sesiones(db: DbSession, user: CurrentUser) -> dict:
                 "id": r.id,
                 "user_agent": r.user_agent,
                 "ip": r.ip,
-                "last_used_at": format_datetime_short(r.last_used_at),
+                "last_used_at": format_system_time(r.last_used_at),
                 "revoked": r.revoked_at is not None,
             }
             for r in rows

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Optional
 import json
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -26,7 +26,7 @@ from app.shared import present
 from app.shared.dependencies import CurrentUser, DbSession, require_permission
 from app.shared.exceptions import NotFoundError, PermissionDeniedError
 from app.shared.pagination import PageParams
-from app.shared.params import OptionalInt
+from app.shared.params import OptionalHours, OptionalInt
 from app.shared.templating import make_templates
 
 router = APIRouter(tags=["ui"])
@@ -330,6 +330,28 @@ def informes_preview_fragment(
     )
 
 
+@router.get("/fragmentos/informes/previa-excel", response_class=HTMLResponse)
+def informes_preview_excel_fragment(
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    _: CanReports,
+    tipo: str = Query("alertas"),
+    desde: Optional[date] = None,
+    hasta: Optional[date] = None,
+) -> HTMLResponse:
+    from app.modules.reports import service as reports_service
+
+    return _render(
+        request,
+        "reports/_previa_excel.html",
+        user,
+        title="Informes",
+        active_nav="informes",
+        sheet=reports_service.preview_excel(db, user, tipo, desde, hasta),
+    )
+
+
 # ---- Equipos ----
 def _instrument_cards(db, user: CurrentUser) -> list[dict]:
     from app.modules.sensors_ingestion.models import Instrument, Sensor
@@ -610,6 +632,9 @@ def avisos_page(
             offset=0,
             limit=1,
             status=key,
+            level=level or None,
+            site_id=site_id,
+            origin=origin or None,
             site_ids=scope,
             visible_ids=visible,
         )
@@ -682,15 +707,22 @@ def historial_page(
     user: CurrentUser,
     _: CanPred,
     site_id: OptionalInt = None,
-    hours: int = Query(24, ge=1, le=24 * 90),
+    hours: OptionalHours = None,
+    desde: Optional[str] = None,
+    hasta: Optional[str] = None,
 ) -> HTMLResponse:
-    chart_payload = None
-    if site_id:
-        cards = dash_service.semaforo(db, site_id=site_id, user=user)
-        if cards:
-            chart_payload = present.chart_now_and_next(
-                db, int(cards[0]["sensor_id"]), hours=float(hours)
-            )
+    from app.modules.dashboard import tablero_service
+
+    hours = hours or 24
+    data = tablero_service.historial(
+        db, user, desde=desde, hasta=hasta, hours=hours, site_id=site_id
+    )
+    custom = data["mode"] == "custom"
+    available = ""
+    if data["data_min"]:
+        available = copy.HISTORIAL_UI["available"].format(
+            desde=_day_es(data["data_min"]), hasta=_day_es(data["data_max"])
+        )
     return _render(
         request,
         "historial.html",
@@ -700,8 +732,17 @@ def historial_page(
         sites=dash_service.list_sites(db, user=user),
         site_id=site_id or "",
         hours=hours,
-        chart_payload=chart_payload,
+        desde=data.get("desde", "") if custom else "",
+        hasta=data.get("hasta", "") if custom else "",
+        data=data,
+        available=available,
     )
+
+
+def _day_es(iso: str) -> str:
+    """AAAA-MM-DD → DD/MM/AAAA."""
+    parts = str(iso)[:10].split("-")
+    return "/".join(reversed(parts)) if len(parts) == 3 else str(iso)
 
 
 @router.get("/tablero", response_class=HTMLResponse)
@@ -755,9 +796,10 @@ def tablero_page(
 def informes_page(request: Request, db: DbSession, user: CurrentUser, _: CanReports) -> HTMLResponse:
     from app.modules.reports import service as reports_service
 
-    from app.shared.formatting import format_datetime_short
+    from app.shared.formatting import format_datetime_short, format_system_time
 
     items, _ = reports_service.list_reports(db, user, offset=0, limit=50)
+    first_day, last_day = reports_service.data_range(db, user)
     models = []
     if "models.train" in user.permission_codes:
         models = ml_service.list_models(db)
@@ -786,7 +828,7 @@ def informes_page(request: Request, db: DbSession, user: CurrentUser, _: CanRepo
         {
             "type_label": type_label.get(r.get("type"), r.get("type") or "—"),
             "period": f"{_day(r.get('period_start'))} → {_day(r.get('period_end'))}",
-            "created": format_datetime_short(r.get("created_at")) or "—",
+            "created": format_system_time(r.get("created_at")) or "—",
             "download_url": r.get("download_url") or "",
         }
         for r in items
@@ -800,6 +842,15 @@ def informes_page(request: Request, db: DbSession, user: CurrentUser, _: CanRepo
         reports=items,
         models=models,
         generated=generated,
+        data_min=first_day.isoformat() if first_day else "",
+        data_max=last_day.isoformat() if last_day else "",
+        period_help=(
+            copy.REPORTS_UI["period_help"].format(
+                desde=first_day.strftime("%d/%m/%Y"), hasta=last_day.strftime("%d/%m/%Y")
+            )
+            if first_day and last_day
+            else ""
+        ),
     )
 
 
@@ -853,14 +904,14 @@ def resumen_page(
 def cargar_datos(request: Request, db: DbSession, user: CurrentUser, _: CanUpload) -> HTMLResponse:
     from app.modules.sensors_ingestion import repository as ingest_repo
     from app.modules.sensors_ingestion import service as ingestion_svc
-    from app.shared.formatting import format_datetime_short
+    from app.shared.formatting import format_system_time
 
     items, _total = ingest_repo.list_etl_runs(db, offset=0, limit=30)
     runs = []
     for r in items:
         d = ingestion_svc.etl_run_to_dict(r)
-        d["started_at"] = format_datetime_short(d.get("started_at"))
-        d["finished_at"] = format_datetime_short(d.get("finished_at"))
+        d["started_at"] = format_system_time(d.get("started_at"))
+        d["finished_at"] = format_system_time(d.get("finished_at"))
         runs.append(d)
     stages = {f"E{i}": copy.stage_label(f"E{i}") for i in range(1, 7)}
     return _render(
@@ -963,7 +1014,14 @@ def laboratorio_detalle(
 
 @router.get("/laboratorio/entrenar", response_class=HTMLResponse)
 def laboratorio_entrenar(request: Request, user: CurrentUser, _: CanTrain) -> HTMLResponse:
-    return _render(request, "laboratorio/entrenar.html", user, title="Entrenar", active_nav="laboratorio")
+    return _render(
+        request,
+        "laboratorio/entrenar.html",
+        user,
+        title="Entrenar",
+        active_nav="laboratorio",
+        algorithms=ml_service.algorithm_availability(),
+    )
 
 
 @router.get("/laboratorio/comparar", response_class=HTMLResponse)
@@ -993,7 +1051,7 @@ def contactos_page(request: Request, db: DbSession, user: CurrentUser, _: CanSta
 def equipo_page(request: Request, db: DbSession, user: CurrentUser, _: CanUsers) -> HTMLResponse:
     from app.modules.roles_permissions import service as roles_service
     from app.shared.access import ROLE_LABELS, role_label
-    from app.shared.formatting import format_datetime_short
+    from app.shared.formatting import format_system_time
 
     page = users_service.list_users(db, PageParams(page=1, page_size=100))
     roles = roles_service.list_roles(db)
@@ -1007,7 +1065,7 @@ def equipo_page(request: Request, db: DbSession, user: CurrentUser, _: CanUsers)
         item["role_labels"] = ", ".join(role_label(n) for n in (u.get("roles") or []))
         sids = u.get("site_ids") or []
         item["site_label"] = ", ".join(site_names.get(i, str(i)) for i in sids) or "—"
-        item["last_login_label"] = format_datetime_short(u.get("last_login_at")) or "Nunca"
+        item["last_login_label"] = format_system_time(u.get("last_login_at")) or "Nunca"
         people.append(item)
     return _render(
         request,
@@ -1126,7 +1184,7 @@ def pantallas_page(request: Request, db: DbSession, user: CurrentUser, _: CanKio
     from datetime import datetime, timedelta, timezone
 
     from app.modules.auth import kiosk as kiosk_svc
-    from app.shared.formatting import format_datetime_short
+    from app.shared.formatting import format_system_time
 
     now = datetime.now(timezone.utc)
     devices = []
@@ -1140,7 +1198,7 @@ def pantallas_page(request: Request, db: DbSession, user: CurrentUser, _: CanKio
                 "id": d.id,
                 "name": d.name,
                 "revoked": d.revoked_at is not None,
-                "last_seen_label": format_datetime_short(d.last_seen_at) or "Aún no se abre",
+                "last_seen_label": format_system_time(d.last_seen_at) or "Aún no se abre",
                 "stale": stale,
             }
         )

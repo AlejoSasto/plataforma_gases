@@ -18,14 +18,13 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.data_variant import mark_workbook
-from app.modules.alerts import service as alerts_service
 from app.modules.alerts.models import Alert
 from app.modules.ml_training.repository import get_model, list_models
 from app.modules.reports import pdf_theme as theme
 from app.modules.sensors_ingestion.models import GasReading, Sensor
 from app.modules.stakeholders.service import alert_ids_visible_to_user
 from app.shared import copy
-from app.shared.formatting import display_site_name
+from app.shared.formatting import display_site_name, now_bogota, to_bogota
 from app.shared.present import reliability_snapshot
 
 
@@ -84,21 +83,36 @@ def _site_pairs(names: list[str], limit: int = 8) -> list[tuple[str, int]]:
     return ranked[:limit]
 
 
-def _when(value: Any) -> str:
+def _local(value: Any, origin: str | None = None) -> Any:
+    """Hora de mina sin zona, como la muestra la pantalla y como la acepta Excel.
+
+    Los avisos históricos ya traen la hora de pared del detector; los demás guardan UTC.
+    """
+    if not isinstance(value, datetime):
+        return value
+    if origin != "historico":
+        value = to_bogota(value)
+    return value.replace(tzinfo=None)
+
+
+def _when(value: Any, origin: str | None = None) -> str:
     if hasattr(value, "strftime"):
-        return value.strftime("%d/%m/%Y %H:%M")
+        return _local(value, origin).strftime("%d/%m/%Y %H:%M")
     return str(value or "")[:16]
 
 
 def _footer(start: datetime, end: datetime, who: str, *, origin: str | None = None) -> str:
-    generated = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    generated = now_bogota().strftime("%d/%m/%Y %H:%M")
     text = (
         f"Periodo {start.date().isoformat()} a {end.date().isoformat()}. "
-        f"Datos hasta {generated}."
+        f"Generado el {generated} (hora de Colombia)."
     )
     if origin:
         text += f" Origen: {origin}."
-    return f"{text} Generado por {who}."
+    return f"{text} Por {who}."
+
+
+PDF_MAX_ROWS = 200
 
 
 def _story_avisos(
@@ -140,7 +154,7 @@ def _story_avisos(
             story.append(zone_chart)
     story.append(theme.paragraph(copy.PDF_DETAIL, "h2"))
     table = [list(copy.PDF_COLUMNS)]
-    for row in rows[:200]:
+    for row in rows[:PDF_MAX_ROWS]:
         table.append(
             [
                 row.get("when") or "—",
@@ -153,13 +167,54 @@ def _story_avisos(
     if len(table) == 1:
         table.append(["—", "—", "—", "—", copy.PDF_AVISOS_EMPTY])
     story.append(theme.data_table(table, [3.1 * cm, 3.6 * cm, 3.4 * cm, 2.8 * cm, 4.5 * cm]))
+    if len(rows) > PDF_MAX_ROWS:
+        story.append(
+            theme.paragraph(copy.PDF_TRUNCATED.format(n=PDF_MAX_ROWS, total=len(rows)), "muted")
+        )
     return story
+
+
+def _alert_dicts(db: Session, alerts: list[Alert]) -> list[dict[str, Any]]:
+    """Datos de cada aviso para el informe, con una sola consulta de equipos.
+
+    Un periodo largo trae miles de avisos: armar la ficha completa de cada uno hacía
+    varias consultas por aviso y el informe tardaba cerca de veinte segundos.
+    """
+    from app.modules.sensors_ingestion.models import Site
+    from app.shared.formatting import display_sensor_code
+    from app.shared.gas_catalog import display_gas
+
+    ids = {alert.sensor_id for alert in alerts}
+    sensors = {
+        sensor_id: (code, gas, site)
+        for sensor_id, code, gas, site in db.query(Sensor.id, Sensor.code, Sensor.gas_type, Site.name)
+        .outerjoin(Site, Site.id == Sensor.site_id)
+        .filter(Sensor.id.in_(ids or {-1}))
+        .all()
+    }
+    out: list[dict[str, Any]] = []
+    for alert in alerts:
+        code, gas, site = sensors.get(alert.sensor_id, (None, None, None))
+        out.append(
+            {
+                "id": alert.id,
+                "level": alert.level,
+                "status": alert.status,
+                "origin": alert.origin,
+                "created_at": alert.created_at,
+                "message": alert.message,
+                "recommendation": alert.recommendation,
+                "site_name": site,
+                "sensor_code": display_sensor_code(code) if code else None,
+                "gas_type": display_gas(gas) if gas else None,
+            }
+        )
+    return out
 
 
 def _alert_rows(db: Session, alerts: list[Alert]) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
-    for alert in alerts:
-        data = alerts_service.alert_to_dict(db, alert)
+    for alert, data in zip(alerts, _alert_dicts(db, alerts)):
         hours = None
         if alert.resolved_at and alert.created_at:
             hours = (alert.resolved_at - alert.created_at).total_seconds() / 3600.0
@@ -175,7 +230,7 @@ def _alert_rows(db: Session, alerts: list[Alert]) -> list[dict[str, Any]]:
                 "site": site_label,
                 "sensor": data.get("sensor_code") or "",
                 "status": data.get("status"),
-                "when": _when(data.get("created_at")),
+                "when": _when(data.get("created_at"), data.get("origin")),
                 "hours": hours,
             }
         )
@@ -474,7 +529,7 @@ def _add_how_to_sheet(
     columns: list[tuple[str, str]],
     filters_line: str | None = None,
 ) -> None:
-    generated = datetime.now(timezone.utc).strftime("%d/%m/%Y %H:%M UTC")
+    generated = now_bogota().strftime("%d/%m/%Y %H:%M") + " (hora de Colombia)"
     wh = wb.create_sheet(HOW_TO_SHEET)
     row = 1
     wh.cell(row, 1, copy.REPORT_HOW_TO["title"]).font = Font(bold=True, size=14)
@@ -566,9 +621,15 @@ def generate_resumen_ejecutivo(
     *,
     stakeholder_id: Optional[int] = None,
     user_id: Optional[int] = None,
+    visible_ids: Optional[set[int]] = None,
+    title: str = copy.PDF_GERENCIA_TITLE,
 ) -> bytes:
     """Excel con avisos por sitio, tendencia y recomendaciones."""
-    alerts = _alerts_for_resumen(db, start, end, stakeholder_id=stakeholder_id, user_id=user_id)
+    if visible_ids is not None:
+        alerts = _query_alerts(db, start, end, visible_ids=visible_ids)
+    else:
+        alerts = _alerts_for_resumen(db, start, end, stakeholder_id=stakeholder_id, user_id=user_id)
+    alert_dicts = _alert_dicts(db, alerts)
 
     wb = Workbook()
     # Hoja resumen
@@ -580,7 +641,7 @@ def generate_resumen_ejecutivo(
     header_font = Font(bold=True, color=BRAND_REPORT["brand"].lstrip("#"))
     header_fill_dark = PatternFill("solid", fgColor=BRAND_REPORT["water"].lstrip("#"))
     header_font_light = Font(bold=True, color="FFFFFF")
-    ws["A1"] = "Vigía · Resumen para gerencia"
+    ws["A1"] = f"Vigía · {title}"
     ws["A1"].font = Font(bold=True, size=14, color=BRAND_REPORT["water"].lstrip("#"))
     ws["A2"] = f"Periodo: {start.date().isoformat()} a {end.date().isoformat()}"
     ws["A3"] = f"Total de avisos: {len(alerts)}"
@@ -589,8 +650,7 @@ def generate_resumen_ejecutivo(
     ws.freeze_panes = "A7"
 
     by_site: dict[str, int] = {}
-    for a in alerts:
-        d = alerts_service.alert_to_dict(db, a)
+    for d in alert_dicts:
         site_raw = d.get("site_name")
         site = (
             display_site_name(site_raw)
@@ -654,9 +714,8 @@ def generate_resumen_ejecutivo(
         cell.font = header_font
         cell.alignment = Alignment(wrap_text=True, vertical="center")
     last_row = 1
-    for i, a in enumerate(alerts, 2):
-        d = alerts_service.alert_to_dict(db, a)
-        created = d["created_at"]
+    for i, d in enumerate(alert_dicts, 2):
+        created = _local(d["created_at"], d.get("origin"))
         site_raw = d.get("site_name")
         site_label = (
             display_site_name(site_raw)
@@ -734,11 +793,11 @@ def generate_resumen_ejecutivo(
     period_line = f"Periodo: {start.date().isoformat()} a {end.date().isoformat()}"
     _add_how_to_sheet(
         wb,
-        book_title="Resumen para gerencia",
+        book_title=title,
         period_line=period_line,
         columns=copy.REPORT_EJECUTIVO_DATOS_COLUMNS,
     )
-    _excel_workbook_meta(wb, "Resumen para gerencia")
+    _excel_workbook_meta(wb, title)
     wb.active = wb.index(wb["Resumen"])
 
     buf = BytesIO()
@@ -851,7 +910,8 @@ def generate_tablero_xlsx(
         )
         datos_rows.append(
             [
-                ts,
+                # Las lecturas ya traen la hora del detector; Excel no admite zona horaria.
+                ts.replace(tzinfo=None) if ts else ts,
                 site_label,
                 display_sensor_code(sensor_code) if sensor_code else "",
                 display_gas(str(gas_type)) if gas_type else "",

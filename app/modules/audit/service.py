@@ -7,7 +7,7 @@ from typing import Any, Optional
 from sqlalchemy.orm import Session
 
 from app.modules.audit.models import AuditLog
-from app.shared.formatting import format_datetime_short
+from app.shared.formatting import format_system_time
 
 
 def record_audit(
@@ -62,7 +62,7 @@ def list_audit(
             "resource_id": r.resource_id,
             "metadata": r.metadata_,
             "details": r.details,
-            "created_at": format_datetime_short(r.created_at),
+            "created_at": format_system_time(r.created_at),
         }
         for r in rows
     ]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from io import BytesIO
 from typing import Any, Sequence
 from xml.sax.saxutils import escape
@@ -307,6 +308,19 @@ def data_table(rows: Sequence[Sequence[Any]], widths: Sequence[float]) -> Table:
     return table
 
 
+def count_step(peak: float) -> int:
+    """Paso entero del eje para conteos: 1, 2 o 5 por potencia de diez, unas 6 marcas.
+
+    Con paso 1 fijo, un periodo largo dibujaba miles de líneas en el eje.
+    """
+    target = max(peak, 1) / 6
+    base = 10 ** math.floor(math.log10(target)) if target >= 1 else 1
+    for factor in (1, 2, 5, 10):
+        if factor * base >= target:
+            return int(factor * base)
+    return int(10 * base)
+
+
 def bars(
     pairs: Sequence[tuple[str, float]],
     *,
@@ -342,7 +356,9 @@ def bars(
     chart.valueAxis.labels.fontSize = 7
     chart.valueAxis.labels.fillColor = MUTED
     if unit in {"Avisos", "Lecturas"}:
-        chart.valueAxis.valueStep = 1
+        step = count_step(peak)
+        chart.valueAxis.valueStep = step
+        chart.valueAxis.valueMax = max(step, math.ceil(peak * 1.1 / step) * step)
         chart.valueAxis.labelTextFormat = "%d"
     chart.valueAxis.visibleGrid = 1
     chart.valueAxis.gridStrokeColor = LINE_COLOR

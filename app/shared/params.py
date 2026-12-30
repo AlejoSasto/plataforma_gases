@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated, Optional
 
 from fastapi import Query
-from pydantic import BeforeValidator
+from pydantic import BeforeValidator, Field
 
 
 def _blank_to_none(v):
@@ -13,3 +13,6 @@ def _blank_to_none(v):
 
 
 OptionalInt = Annotated[Optional[int], BeforeValidator(_blank_to_none), Query()]
+OptionalHours = Annotated[
+    Optional[Annotated[int, Field(ge=1, le=24 * 90)]], BeforeValidator(_blank_to_none), Query()
+]

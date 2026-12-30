@@ -3,8 +3,29 @@
 {% block page_title %}{{ copy.NAV.historial }}{% endblock %}
 {% block content %}
 {{ page_header(copy.NAV.historial, purpose=copy.PAGE_PURPOSE.historial, help_slug="historial") }}
+{% set keep = "&site_id=" ~ site_id if site_id else "" %}
 {% call filter_bar() %}
 <form method="get" class="row g-3 align-items-end">
+  <div class="col-12">
+    <span class="form-label d-block">{{ copy.ACTIONS.period }}</span>
+    <div class="chip-row" role="group" aria-label="{{ copy.ACTIONS.period }}">
+      {% for h, label in ((24, copy.ACTIONS.hours_24), (168, copy.ACTIONS.days_7), (720, copy.ACTIONS.days_30), (2160, copy.ACTIONS.days_90)) %}
+      <a class="btn btn-sm btn-outline-primary{% if data.mode == 'ultimos' and hours == h %} active{% endif %}" href="/historial?hours={{ h }}{{ keep }}">{{ label }}</a>
+      {% endfor %}
+      {% if data.data_min %}
+      <a class="btn btn-sm btn-outline-primary{% if data.mode == 'custom' and desde == data.data_min and hasta == data.data_max %} active{% endif %}" href="/historial?desde={{ data.data_min }}&hasta={{ data.data_max }}{{ keep }}">{{ copy.ACTIONS.all_record }}</a>
+      {% endif %}
+    </div>
+  </div>
+  <input type="hidden" name="hours" value="{{ hours }}">
+  <div class="col-6 col-md-3">
+    <label class="form-label" for="desde">{{ copy.ACTIONS["from"] }}</label>
+    <input class="form-control" type="date" name="desde" id="desde" value="{{ desde }}"{% if data.data_min %} min="{{ data.data_min }}"{% endif %}>
+  </div>
+  <div class="col-6 col-md-3">
+    <label class="form-label" for="hasta">{{ copy.ACTIONS["to"] }}</label>
+    <input class="form-control" type="date" name="hasta" id="hasta" value="{{ hasta }}">
+  </div>
   <div class="col-12 col-md-4">
     <label class="form-label" for="site_id">{{ copy.ACTIONS.zone }}</label>
     <select class="form-select" name="site_id" id="site_id">
@@ -14,22 +35,27 @@
       {% endfor %}
     </select>
   </div>
-  <div class="col-12 col-md-4">
-    <label class="form-label" for="hours">{{ copy.ACTIONS.period }}</label>
-    <select class="form-select" name="hours" id="hours">
-      <option value="24" {% if hours == 24 %}selected{% endif %}>{{ copy.ACTIONS.hours_24 }}</option>
-      <option value="168" {% if hours == 168 %}selected{% endif %}>{{ copy.ACTIONS.days_7 }}</option>
-      <option value="720" {% if hours == 720 %}selected{% endif %}>{{ copy.ACTIONS.days_30 }}</option>
-    </select>
-  </div>
   <div class="col-auto">{{ button(copy.ACTIONS.apply, "neutral", type="submit") }}</div>
+  {% if available %}<p class="col-12 small text-body-secondary mb-0">{{ available }}</p>{% endif %}
 </form>
 {% endcall %}
-{% if chart_payload %}
-  {{ chart("history", data_json=chart_payload) }}
-{% elif site_id %}
-  {{ empty_state("clock-history", copy.EMPTY.historial_title, copy.EMPTY.historial_text, "/datos/cargar", copy.EMPTY.historial_action) }}
+{% if data.gases %}
+  <p class="text-body-secondary mb-1">{{ copy.HISTORIAL_UI.showing.format(desde=data.desde_label, hasta=data.hasta_label) }}</p>
+  <p class="small text-body-secondary mb-3">{{ copy.HISTORIAL_UI["peaks_" ~ data.agrupado] }}</p>
+  <div class="row g-3">
+  {% for g in data.gases %}
+    <section class="col-12 col-xl-6 min-w-0">
+      <div class="card card-vigia border-0 shadow-sm h-100"><div class="card-body">
+        <h2 class="h5 font-display mb-1">{{ g.nombre }}{% if g.unidad %} ({{ g.unidad }}){% endif %}</h2>
+        <p class="small text-body-secondary mb-2">{{ copy.HISTORIAL_UI.summary.format(n=g.lecturas, min=copy.number_es(g.min), max=copy.number_es(g.max), unidad=g.unidad) }} · {% if g.avisos %}{{ copy.HISTORIAL_UI.alerts.format(n=g.avisos) }}{% else %}{{ copy.HISTORIAL_UI.alerts_none }}{% endif %}</p>
+        {{ chart("history", data_json=g.chart) }}
+      </div></div>
+    </section>
+  {% endfor %}
+  </div>
+{% elif data.data_min %}
+  {{ empty_state("clock-history", copy.HISTORIAL_UI.empty_title, available, "/historial?desde=" ~ data.data_min ~ "&hasta=" ~ data.data_max ~ keep, copy.ACTIONS.all_record) }}
 {% else %}
-  {{ empty_state("geo-alt", copy.HISTORIAL_UI.pick_title, copy.HISTORIAL_UI.pick_text) }}
+  {{ empty_state("clock-history", copy.EMPTY.historial_title, copy.EMPTY.historial_text, "/datos/cargar", copy.EMPTY.historial_action) }}
 {% endif %}
 {% endblock %}

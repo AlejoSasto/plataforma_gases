@@ -387,6 +387,10 @@ def _save(
     return turn_id
 
 
+# La persona nunca vio el borrador: la respuesta final no debe disculparse por él.
+_SILENT_FIX = "Entrega la respuesta final directa, sin disculparte ni mencionar esta corrección."
+
+
 def run_turn(
     db: Session,
     user: User,
@@ -477,7 +481,7 @@ def _run_turn_body(
                 messages=messages,
                 tools=tools,
                 pending=pending,
-                correction=correction,
+                correction=f"{correction} {_SILENT_FIX}" if correction else None,
                 draft=draft,
             )
         except ProviderUnavailable as exc:

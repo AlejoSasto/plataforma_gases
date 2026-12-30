@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,7 @@ from app.modules.sensors_ingestion.models import GasReading, Sensor
 from app.shared.exceptions import NotFoundError, ValidationError
 from ml_core.forecasting.adapters import ADAPTERS, make_forecaster
 from ml_core.forecasting.base import ZOO_KEYS, assert_prediction_frame
+from ml_core.forecasting.errors import ModelUnavailableError
 from ml_core.forecasting.problem import ProblemSpec
 from ml_core.validation.metrics import forecast_metrics
 
@@ -76,6 +78,42 @@ def model_catalog() -> list[dict[str, Any]]:
             }
         )
     return out
+
+
+# Adaptadores registrados que todavía no tienen entrenamiento propio en Vigía.
+_NOT_WIRED = "aún no tiene entrenamiento en esta versión"
+_NEEDS_LIBRARY = {"ets": "statsforecast", "lgbm_q": "lightgbm"}
+
+
+def algorithm_availability() -> list[dict[str, Any]]:
+    """Qué algoritmos se pueden entrenar en esta instalación y, si no, por qué."""
+    from importlib.util import find_spec
+
+    out: list[dict[str, Any]] = []
+    for key in ZOO_KEYS:
+        reason = ""
+        if key in _NEEDS_LIBRARY:
+            library = _NEEDS_LIBRARY[key]
+            reason = "" if find_spec(library) else f"falta instalar {library}"
+        elif key != "persistencia":
+            reason = _NOT_WIRED
+        out.append(
+            {
+                "key": key,
+                "available": not reason,
+                "reason": reason,
+                "default": not reason and key in SAFE_DEFAULT_ALGOS,
+            }
+        )
+    return out
+
+
+def _json_safe(metrics: dict[str, Any]) -> dict[str, Any]:
+    """NaN e infinito no son JSON válido y PostgreSQL los rechaza."""
+    return {
+        key: None if isinstance(value, float) and not math.isfinite(value) else value
+        for key, value in metrics.items()
+    }
 
 
 def _readings_frame(db: Session, *, max_rows: int = 5000) -> pd.DataFrame:
@@ -170,6 +208,7 @@ def start_training(
         version = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
         created_ids: list[int] = []
         results_log: list[dict[str, Any]] = []
+        skipped: list[dict[str, str]] = []
         best_id: int | None = None
         best_mase = float("inf")
         art_root = Path("storage/models") / version
@@ -177,9 +216,14 @@ def start_training(
 
         for key in keys:
             model = make_forecaster(key)
-            model.fit(train, spec)
             ctx = train.groupby("unique_id", group_keys=False).tail(max(spec.lookback, 2))
-            pred = model.predict_quantiles(ctx, spec)
+            try:
+                model.fit(train, spec)
+                pred = model.predict_quantiles(ctx, spec)
+            except ModelUnavailableError as exc:
+                # Uno que no está instalado no debe tumbar a los demás.
+                skipped.append({"algorithm": key, "reason": exc.reason})
+                continue
             assert_prediction_frame(pred)
             # Métricas groseras: comparar q50 del primer horizonte con último y de validación
             h0 = int(spec.horizons[0])
@@ -203,8 +247,8 @@ def start_training(
                         y_persist=persist[mask],
                     )
                 )
+            metrics = _json_safe(metrics)
             path = art_root / key
-            path.mkdir(parents=True, exist_ok=True)
             model.save(path)
             entry = repo.create_registry_entry(
                 db,
@@ -228,10 +272,15 @@ def start_training(
             )
             created_ids.append(entry.id)
             results_log.append({"algorithm": key, "metrics": metrics, "id": entry.id})
-            mase = float(metrics.get("mase") or 999)
+            mase = metrics.get("mase")
+            mase = 999.0 if mase is None else float(mase)
             if mase < best_mase:
                 best_mase = mase
                 best_id = entry.id
+
+        if not created_ids:
+            detail = "; ".join(f"{item['algorithm']}: {item['reason']}" for item in skipped)
+            raise ValidationError(f"Ninguno de los algoritmos elegidos se puede entrenar. {detail}")
 
         job = db.query(TrainingJob).filter(TrainingJob.id == job_id).one()
         repo.finish_job(
@@ -242,6 +291,7 @@ def start_training(
             log=json.dumps(
                 {
                     "results": results_log,
+                    "skipped": skipped,
                     "best_model_id": best_id,
                     "zoo": "forecasting",
                     "task": task,
@@ -263,6 +313,7 @@ def start_training(
             "job": _job_to_dict(job),
             "models": [_model_to_dict(repo.get_model(db, mid)) for mid in created_ids],
             "best_model_id": best_id,
+            "skipped": skipped,
         }
     except Exception as exc:  # noqa: BLE001
         db.rollback()

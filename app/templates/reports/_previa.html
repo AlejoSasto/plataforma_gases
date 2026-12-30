@@ -1,10 +1,29 @@
-{% from "components/macros.html" import kpi, empty_state, error_box %}
+{% from "components/macros.html" import kpi, empty_state %}
 {% if preview.empty %}
+  <div data-preview-empty>
   {{ empty_state("informes", copy.ERRORS.report_empty_title, preview.message or copy.ERRORS.report_empty_text) }}
+  </div>
 {% else %}
-  <div class="row g-3">
-    {% for label, value in preview.kpis %}
-    <div class="col-12 col-md-4">{{ kpi(value, label) }}</div>
-    {% endfor %}
+  {% set qs = "tipo=" ~ (tipo|urlencode) ~ "&desde=" ~ (desde|urlencode) ~ "&hasta=" ~ (hasta|urlencode) %}
+  <div class="stack">
+    <div class="row g-3">
+      {% for label, value in preview.kpis %}
+      <div class="col-12 col-md-4">{{ kpi(value, label) }}</div>
+      {% endfor %}
+    </div>
+    {% if preview.message %}<p class="text-body-secondary mb-0">{{ preview.message }}</p>{% endif %}
+    <div>
+      <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
+        <h3 class="h6 mb-0">{{ copy.REPORTS_UI.preview_pdf }}</h3>
+        <a href="/api/reports/previa.pdf?{{ qs }}" target="_blank" rel="noopener">{{ copy.REPORTS_UI.preview_open }}</a>
+      </div>
+      <iframe class="report-frame" src="/api/reports/previa.pdf?{{ qs }}" title="{{ copy.REPORTS_UI.preview_pdf }}"></iframe>
+    </div>
+    {% if tipo != "confiabilidad" %}
+    <details hx-get="/fragmentos/informes/previa-excel?{{ qs }}" hx-trigger="toggle once" hx-target="find .report-sheet" hx-swap="innerHTML">
+      <summary>{{ copy.REPORTS_UI.preview_xlsx }}</summary>
+      <div class="report-sheet mt-2"><p class="text-body-secondary mb-0">{{ copy.BUSY.loading }}</p></div>
+    </details>
+    {% endif %}
   </div>
 {% endif %}

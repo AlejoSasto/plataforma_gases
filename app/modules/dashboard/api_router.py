@@ -17,6 +17,7 @@ from app.modules.reports.generator import (
 )
 from app.shared import copy
 from app.shared.dependencies import CurrentUser, DbSession, require_permission
+from app.shared.params import OptionalHours, OptionalInt
 
 router = APIRouter(prefix="/dashboard/api", tags=["dashboard"])
 
@@ -33,8 +34,8 @@ def api_tablero_kpis(
     db: DbSession,
     user: CurrentUser,
     _: CanViewSites,
-    site_id: Optional[int] = None,
-    hours: Optional[int] = Query(None, ge=1, le=24 * 90),
+    site_id: OptionalInt = None,
+    hours: OptionalHours = None,
     desde: Optional[str] = None,
     hasta: Optional[str] = None,
 ) -> dict:
@@ -50,8 +51,8 @@ def api_tablero_serie(
     db: DbSession,
     user: CurrentUser,
     _: CanViewSites,
-    site_id: Optional[int] = None,
-    hours: Optional[int] = Query(None, ge=1, le=24 * 90),
+    site_id: OptionalInt = None,
+    hours: OptionalHours = None,
     desde: Optional[str] = None,
     hasta: Optional[str] = None,
     gas: Optional[str] = None,
@@ -74,8 +75,8 @@ def api_tablero_avisos_por_dia(
     db: DbSession,
     user: CurrentUser,
     _: CanViewSites,
-    site_id: Optional[int] = None,
-    hours: Optional[int] = Query(None, ge=1, le=24 * 90),
+    site_id: OptionalInt = None,
+    hours: OptionalHours = None,
     desde: Optional[str] = None,
     hasta: Optional[str] = None,
 ) -> dict:
@@ -91,8 +92,8 @@ def api_tablero_calor(
     db: DbSession,
     user: CurrentUser,
     _: CanViewSites,
-    site_id: Optional[int] = None,
-    hours: Optional[int] = Query(None, ge=1, le=24 * 90),
+    site_id: OptionalInt = None,
+    hours: OptionalHours = None,
     desde: Optional[str] = None,
     hasta: Optional[str] = None,
 ) -> dict:
@@ -108,8 +109,8 @@ def api_tablero_ranking(
     db: DbSession,
     user: CurrentUser,
     _: CanViewSites,
-    site_id: Optional[int] = None,
-    hours: Optional[int] = Query(None, ge=1, le=24 * 90),
+    site_id: OptionalInt = None,
+    hours: OptionalHours = None,
     desde: Optional[str] = None,
     hasta: Optional[str] = None,
 ) -> dict:
@@ -125,8 +126,8 @@ def api_tablero_exportar_xlsx(
     db: DbSession,
     user: CurrentUser,
     _: CanViewSites,
-    site_id: Optional[int] = None,
-    hours: Optional[int] = Query(None, ge=1, le=24 * 90),
+    site_id: OptionalInt = None,
+    hours: OptionalHours = None,
     desde: Optional[str] = None,
     hasta: Optional[str] = None,
     gas: Optional[str] = None,

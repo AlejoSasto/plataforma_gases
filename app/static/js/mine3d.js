@@ -484,7 +484,8 @@ class MineScene {
   loop(ts) {
     if (!this.running) return;
     this.raf = window.requestAnimationFrame((t) => this.loop(t));
-    const dt = this.last ? Math.min((ts - this.last) / 1000, 0.1) : 0;
+    // El primer cuadro puede traer una marca anterior a this.last: nunca retroceder.
+    const dt = this.last ? Math.max(0, Math.min((ts - this.last) / 1000, 0.1)) : 0;
     this.last = ts;
     const THREE = this.THREE;
     const pageAlert = document.documentElement.getAttribute("data-alert") === "on";

@@ -18,6 +18,7 @@ from app.modules.reports.models import Report
 from app.modules.stakeholders.models import StakeholderUser
 from app.modules.stakeholders.service import alert_ids_visible_to_user
 from app.modules.users.models import User
+from app.shared import copy
 from app.shared.exceptions import NotFoundError, PermissionDeniedError, ValidationError
 from app.shared.present import reliability_snapshot
 
@@ -106,21 +107,60 @@ def _save_bytes(
     return row
 
 
-def create_alertas_report(db: Session, user: User, start: date, end: date) -> dict[str, Any]:
+PREVIEW_ROWS = 15
+
+
+def build_report(
+    db: Session,
+    user: User,
+    tipo: str,
+    start: Optional[date],
+    end: Optional[date],
+    formato: str = "pdf",
+    *,
+    stakeholder_id: Optional[int] = None,
+) -> bytes:
+    """Arma el archivo sin guardarlo. Lo usan la descarga y la vista previa."""
+    who = user.full_name or user.email
+    if tipo == "confiabilidad":
+        return gen.generate_confiabilidad(db, who=who)
+    if tipo not in {"alertas", "ejecutivo"}:
+        raise ValidationError("Tipo de informe no válido")
+    if formato not in {"pdf", "xlsx"}:
+        raise ValidationError("El formato tiene que ser pdf o xlsx")
+    if start is None or end is None:
+        raise ValidationError("Elige las fechas del informe")
     if end < start:
         raise ValidationError("end debe ser >= start")
-    visible = _visible_for_user(db, user)
-    content = gen.generate_alertas_periodo(
-        db,
-        _date_to_dt(start),
-        _date_to_dt(end, end=True),
-        visible_ids=visible,
+    start_dt, end_dt = _date_to_dt(start), _date_to_dt(end, end=True)
+    if tipo == "alertas":
+        visible = _visible_for_user(db, user)
+        if formato == "xlsx":
+            return gen.generate_resumen_ejecutivo(
+                db, start_dt, end_dt, visible_ids=visible, title=copy.PDF_AVISOS_TITLE
+            )
+        return gen.generate_alertas_periodo(db, start_dt, end_dt, visible_ids=visible, who=who)
+    if stakeholder_id is not None:
+        _assert_interesado_owns_stakeholder(db, user, stakeholder_id)
+    restricted = user.id if "interesado" in user.role_names and "admin" not in user.role_names else None
+    if formato == "xlsx":
+        return gen.generate_resumen_ejecutivo(
+            db, start_dt, end_dt, stakeholder_id=stakeholder_id, user_id=restricted
+        )
+    return gen.generate_resumen_pdf(
+        db, start_dt, end_dt, stakeholder_id=stakeholder_id, user_id=restricted, who=who
     )
+
+
+def create_alertas_report(
+    db: Session, user: User, start: date, end: date, formato: str = "pdf"
+) -> dict[str, Any]:
+    content = build_report(db, user, "alertas", start, end, formato)
     row = _save_bytes(
         db,
         report_type="alertas_periodo",
         content=content,
-        ext="pdf",
+        ext=formato,
         user=user,
         period_start=_date_to_dt(start),
         period_end=_date_to_dt(end, end=True),
@@ -162,43 +202,17 @@ def create_ejecutivo_report(
     stakeholder_id: Optional[int] = None,
     formato: str = "pdf",
 ) -> dict[str, Any]:
-    if end < start:
-        raise ValidationError("end debe ser >= start")
-    if formato not in {"pdf", "xlsx"}:
-        raise ValidationError("El formato tiene que ser pdf o xlsx")
-    if stakeholder_id is not None:
-        _assert_interesado_owns_stakeholder(db, user, stakeholder_id)
-    start_dt = _date_to_dt(start)
-    end_dt = _date_to_dt(end, end=True)
-    who = user.full_name or user.email
-    restricted = user.id if "interesado" in user.role_names and "admin" not in user.role_names else None
-    if formato == "xlsx":
-        content = gen.generate_resumen_ejecutivo(
-            db,
-            start_dt,
-            end_dt,
-            stakeholder_id=stakeholder_id,
-            user_id=restricted,
-        )
-        ext = "xlsx"
-    else:
-        content = gen.generate_resumen_pdf(
-            db,
-            start_dt,
-            end_dt,
-            stakeholder_id=stakeholder_id,
-            user_id=restricted,
-            who=who,
-        )
-        ext = "pdf"
+    content = build_report(
+        db, user, "ejecutivo", start, end, formato, stakeholder_id=stakeholder_id
+    )
     row = _save_bytes(
         db,
         report_type="resumen_ejecutivo",
         content=content,
-        ext=ext,
+        ext=formato,
         user=user,
-        period_start=start_dt,
-        period_end=end_dt,
+        period_start=_date_to_dt(start),
+        period_end=_date_to_dt(end, end=True),
     )
     return _to_response(row)
 
@@ -218,12 +232,17 @@ def create_confiabilidad_report(db: Session, user: User) -> dict[str, Any]:
     return _to_response(row)
 
 
+def data_range(db: Session, user: User) -> tuple[Optional[date], Optional[date]]:
+    """Primer y último día con lecturas, para proponer fechas que sí tengan datos."""
+    from app.modules.dashboard.tablero_service import _sensor_ids
+    from app.modules.sensors_ingestion.query import data_bounds
+
+    start, end = data_bounds(db, _sensor_ids(db, user))
+    return (start.date() if start else None, end.date() if end else None)
+
+
 def preview_period(db: Session, user: User, tipo: str, desde: str, hasta: str) -> dict[str, Any]:
     """Cifras para la vista previa de informes (sin generar archivo)."""
-    from datetime import date as date_cls
-
-    from app.shared import copy
-
     if tipo == "confiabilidad":
         snap = reliability_snapshot(db)
         total = int(snap.get("total") or 0)
@@ -234,33 +253,76 @@ def preview_period(db: Session, user: User, tipo: str, desde: str, hasta: str) -
                 (copy.PDF_ON_TIME, str(snap.get("timely") or 0)),
                 (copy.PDF_MISSED, str(snap.get("missed") or 0)),
             ],
-            "message": "" if total else copy.ERRORS["report_empty_text"],
+            "message": "" if total else copy.REPORTS_UI["reliability_empty"],
         }
-    if not desde or not hasta:
-        return {"empty": True, "kpis": [], "message": copy.ERRORS["report_empty_text"]}
+
+    def _nothing(message: str) -> dict[str, Any]:
+        return {"empty": True, "kpis": [], "message": message}
+
     try:
-        start = date_cls.fromisoformat(desde)
-        end = date_cls.fromisoformat(hasta)
+        start = date.fromisoformat(desde)
+        end = date.fromisoformat(hasta)
     except ValueError:
-        return {"empty": True, "kpis": [], "message": copy.ERRORS["report_empty_text"]}
+        return _nothing(copy.ERRORS["report_empty_text"])
     if end < start:
-        return {"empty": True, "kpis": [], "message": copy.ERRORS["form_date_range"].format(desde=desde)}
+        return _nothing(copy.ERRORS["form_date_range"].format(desde=start.strftime("%d/%m/%Y")))
+    start_dt, end_dt = _date_to_dt(start), _date_to_dt(end, end=True)
     visible = _visible_for_user(db, user)
-    alerts = gen._query_alerts(db, _date_to_dt(start), _date_to_dt(end, end=True), visible_ids=visible)  # noqa: SLF001
-    empty = not alerts
+    alerts = gen._query_alerts(db, start_dt, end_dt, visible_ids=visible)  # noqa: SLF001
+    readings = sum(count for _gas, count in gen._gas_counts(db, start_dt, end_dt))  # noqa: SLF001
+    if not alerts and not readings:
+        first, last = data_range(db, user)
+        if first is None or last is None:
+            return _nothing(copy.ERRORS["report_empty_text"])
+        return _nothing(
+            copy.ERRORS["report_empty_range"].format(
+                desde=first.strftime("%d/%m/%Y"), hasta=last.strftime("%d/%m/%Y")
+            )
+        )
     avg = gen._avg_resolution_hours(alerts)  # noqa: SLF001
-    kpis = [
-        (copy.PDF_TOTAL, str(len(alerts))),
-        (
-            copy.PDF_CLOSE_TIME,
-            copy.PDF_HOURS.format(n=copy.number_es(avg, 1)) if avg is not None else copy.PDF_NO_CLOSE,
-        ),
-        (copy.PDF_BY_ZONE, str(len({a.sensor_id for a in alerts}))),
-    ]
     return {
-        "empty": empty,
-        "kpis": kpis,
-        "message": copy.ERRORS["report_empty_text"] if empty else "",
+        "empty": False,
+        "kpis": [
+            (copy.PDF_TOTAL, str(len(alerts))),
+            (
+                copy.PDF_CLOSE_TIME,
+                copy.PDF_HOURS.format(n=copy.number_es(avg, 1)) if avg is not None else copy.PDF_NO_CLOSE,
+            ),
+            (copy.REPORTS_UI["kpi_readings"], str(readings)),
+        ],
+        # Sin avisos el informe sigue siendo válido: deja constancia del periodo.
+        "message": "" if alerts else copy.REPORTS_UI["no_alerts_note"],
+    }
+
+
+def preview_excel(
+    db: Session, user: User, tipo: str, start: Optional[date], end: Optional[date]
+) -> dict[str, Any]:
+    """Primeras filas de la hoja de datos del mismo Excel que se descargaría."""
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    content = build_report(db, user, tipo, start, end, "xlsx")
+    book = load_workbook(BytesIO(content), read_only=True, data_only=True)
+    raw = list(book["Datos"].iter_rows(values_only=True))
+    rows = [
+        [
+            cell.strftime("%d/%m/%Y %H:%M")
+            if isinstance(cell, datetime)
+            else ("" if cell is None else str(cell))
+            for cell in row
+        ]
+        for row in raw[1:]
+        if row and row[0] not in (None, "—")
+    ]
+    sheets = list(book.sheetnames)
+    book.close()
+    return {
+        "columns": [str(cell or "") for cell in raw[0]] if raw else [],
+        "rows": rows[:PREVIEW_ROWS],
+        "total": len(rows),
+        "sheets": sheets,
     }
 
 

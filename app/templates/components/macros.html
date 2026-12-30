@@ -8,9 +8,12 @@
 
 {# ---------- Botones (Plan 27.4) ---------- #}
 {% macro button(label, kind="primary", icon_name=none, href=none, type="button", size=none, attrs={}) -%}
+{# El type puede venir en attrs: dos atributos type en la etiqueta dejaban type="button" y el formulario no se enviaba. #}
+{% set btn_type = attrs.get("type", type) %}
+{% set attrs = dict(attrs, type=none) %}
 {% set cls = {"primary": "btn-primary", "secondary": "btn-outline-primary", "neutral": "btn-light border", "link": "btn-link", "critical": "btn-st-evacuar"}[kind] %}
 {% if href %}<a class="btn {{ cls }}{% if size %} btn-{{ size }}{% endif %}" href="{{ href }}"{{ attrs|xmlattr }}>
-{%- else %}<button type="{{ type }}" class="btn {{ cls }}{% if size %} btn-{{ size }}{% endif %}"{{ attrs|xmlattr }}>{% endif %}
+{%- else %}<button type="{{ btn_type }}" class="btn {{ cls }}{% if size %} btn-{{ size }}{% endif %}"{{ attrs|xmlattr }}>{% endif %}
   {%- if icon_name %}{{ icon(icon_name, 18) }}{% endif %}<span>{{ label }}</span>
 {%- if href %}</a>{% else %}</button>{% endif %}
 {%- endmacro %}

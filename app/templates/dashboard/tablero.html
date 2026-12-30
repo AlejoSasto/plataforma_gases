@@ -4,15 +4,21 @@
 {% block content %}
 {{ page_header(copy.NAV.tablero, purpose=copy.PAGE_PURPOSE.tablero, help_slug="tablero") }}
 
+{% set keep = ("&site_id=" ~ site_id if site_id else "") ~ ("&gas=" ~ gas if gas else "") %}
 <form id="filtros" class="filter-bar card card-vigia border-0 shadow-sm mb-4" method="get" action="/tablero">
   <div class="card-body d-flex flex-wrap gap-3 align-items-end">
     <input type="hidden" name="vista" value="{{ vista or 'tablero' }}">
+    <input type="hidden" name="hours" value="{{ hours }}">
     <div>
       <span class="form-label d-block">{{ copy.ACTIONS.period }}</span>
       <div class="chip-row" role="group" aria-label="{{ copy.ACTIONS.period }}">
-        <a class="btn btn-sm btn-outline-primary{% if mode == 'ultimos' and hours == 24 %} active{% endif %}" href="/tablero?hours=24">{{ copy.TABLERO_UI.ultimos }}</a>
-        <a class="btn btn-sm btn-outline-primary{% if hours == 168 %} active{% endif %}" href="/tablero?hours=168">{{ copy.ACTIONS.days_7 }}</a>
-        <a class="btn btn-sm btn-outline-primary{% if hours == 720 %} active{% endif %}" href="/tablero?hours=720">{{ copy.ACTIONS.days_30 }}</a>
+        <a class="btn btn-sm btn-outline-primary{% if mode == 'ultimos' and hours == 24 %} active{% endif %}" href="/tablero?hours=24{{ keep }}">{{ copy.TABLERO_UI.ultimos }}</a>
+        <a class="btn btn-sm btn-outline-primary{% if mode == 'ultimos' and hours == 168 %} active{% endif %}" href="/tablero?hours=168{{ keep }}">{{ copy.ACTIONS.days_7 }}</a>
+        <a class="btn btn-sm btn-outline-primary{% if mode == 'ultimos' and hours == 720 %} active{% endif %}" href="/tablero?hours=720{{ keep }}">{{ copy.ACTIONS.days_30 }}</a>
+        <a class="btn btn-sm btn-outline-primary{% if mode == 'ultimos' and hours == 2160 %} active{% endif %}" href="/tablero?hours=2160{{ keep }}">{{ copy.ACTIONS.days_90 }}</a>
+        {% if kpis.data_min %}
+        <a class="btn btn-sm btn-outline-primary{% if mode == 'custom' and desde == kpis.data_min and hasta == kpis.data_max %} active{% endif %}" href="/tablero?desde={{ kpis.data_min }}&hasta={{ kpis.data_max }}{{ keep }}">{{ copy.ACTIONS.all_record }}</a>
+        {% endif %}
       </div>
     </div>
     <div>
@@ -20,7 +26,7 @@
       <div class="d-flex flex-wrap gap-2 align-items-center">
         <div>
           <label class="visually-hidden" for="desde">{{ copy.TABLERO_UI.from_date }}</label>
-          <input type="date" class="form-control form-control-sm" name="desde" id="desde" value="{{ desde or '' }}">
+          <input type="date" class="form-control form-control-sm" name="desde" id="desde" value="{{ desde or '' }}"{% if kpis.data_min %} min="{{ kpis.data_min }}"{% endif %}>
         </div>
         <div>
           <label class="visually-hidden" for="hasta">{{ copy.TABLERO_UI.to_date }}</label>
@@ -59,7 +65,7 @@
 {% endif %}
 <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-3 mb-4">
   <div class="col min-w-0">{{ metric_big(kpis.lecturas, copy.TABLERO_UI.lecturas, "") }}</div>
-  <div class="col min-w-0">{{ metric_big(kpis.avisos, copy.OPEN_ALERTS, "") }}</div>
+  <div class="col min-w-0">{{ metric_big(kpis.avisos, copy.TABLERO_UI.avisos, "") }}</div>
   <div class="col min-w-0">
     {% set pico = kpis.pico %}
     {{ metric_big((pico.valor ~ ' ' ~ (pico.unidad or '')) if pico and pico.valor is not none else '—', copy.TABLERO_UI.pico, (pico.gas if pico else '')) }}
@@ -79,6 +85,7 @@
 <div class="row g-3 mb-4">
   <div class="col-lg-8 min-w-0">
     <h2 class="h5 font-display mb-2">{{ copy.TABLERO_UI.chart_calor }}</h2>
+    <p class="small text-body-secondary mb-2">{{ copy.TABLERO_UI.calor_help }}</p>
     <div class="chart card card-vigia border-0 shadow-sm" data-chart="tablero-calor" data-tablero-api="calor" role="img" aria-label="{{ copy.TABLERO_UI.chart_calor }}"></div>
   </div>
   <div class="col-lg-4 min-w-0">
@@ -89,5 +96,5 @@
 {% endif %}
 {% endblock %}
 {% block scripts %}
-<script src="/static/js/pages/tablero.js"></script>
+<script src="/static/js/pages/tablero.js?v=rango1"></script>
 {% endblock %}

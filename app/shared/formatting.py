@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, Union
+from zoneinfo import ZoneInfo
 
 from app.shared.gas_catalog import (
     display_gas as _display_gas,
@@ -12,6 +13,7 @@ from app.shared.gas_catalog import (
 )
 
 Number = Union[int, float]
+BOGOTA = ZoneInfo("America/Bogota")
 
 
 def format_reading_value(value: Optional[Number], *, decimals: int = 3) -> Optional[str]:
@@ -31,7 +33,11 @@ def format_reading_value(value: Optional[Number], *, decimals: int = 3) -> Optio
 
 
 def format_datetime_short(value: Optional[Union[datetime, str]]) -> Optional[str]:
-    """Fecha legible sin milisegundos: dd/mm/aaaa HH:MM."""
+    """Fecha legible sin milisegundos: dd/mm/aaaa HH:MM.
+
+    No convierte la hora. Sirve para las mediciones, que se guardan con la hora de
+    pared del detector. Para marcas del sistema usa ``format_system_time``.
+    """
     if value is None:
         return None
     if isinstance(value, str):
@@ -43,6 +49,27 @@ def format_datetime_short(value: Optional[Union[datetime, str]]) -> Optional[str
         except ValueError:
             return raw[:16].replace("T", " ")
     return value.strftime("%d/%m/%Y %H:%M")
+
+
+def to_bogota(value: datetime) -> datetime:
+    """Marca del sistema (UTC real) en hora de Colombia."""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(BOGOTA)
+
+
+def now_bogota() -> datetime:
+    return datetime.now(BOGOTA)
+
+
+def format_system_time(value: Optional[Union[datetime, str]]) -> Optional[str]:
+    """Ingresos, cargas, informes y demás marcas que pone el servidor, en hora de Colombia."""
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return format_datetime_short(value)
+    return format_datetime_short(to_bogota(value)) if value is not None else None
 
 
 def display_gas(code_or_raw: Optional[str]) -> str:

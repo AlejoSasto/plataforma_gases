@@ -1,0 +1,68 @@
+"""Límites de un gas expresados en la misma unidad en que mide el equipo.
+
+El catálogo guarda los límites en la unidad canónica del gas (CO₂ en ppm, CH₄ en
+%vol), pero los equipos pueden reportar en otra (CO₂ en %vol, CH₄ en %LEL). Para
+dibujar o comparar hay que llevar ambos a la misma escala.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.modules.catalog.models import NormativeThreshold
+from app.shared import copy
+from app.shared.gas_catalog import canonicalize_gas_type
+from ml_core.domain.units import CanonicalUnitError, to_canonical
+
+
+def canonical_factor(gas_code: str, unit: str | None) -> float | None:
+    """Cuánto vale una unidad del equipo en la unidad del límite. None si no se puede."""
+    try:
+        value, _unit = to_canonical(1.0, gas_code=gas_code, unit=unit)
+    except CanonicalUnitError:
+        return None
+    return value
+
+
+def limits_in_unit(
+    db: Session, gas: str | None, unit: str | None, *, at: datetime | None = None
+) -> list[dict[str, Any]]:
+    """Límites vigentes del gas, convertidos a la unidad del equipo.
+
+    Si la unidad no se puede convertir se devuelve la lista vacía: es preferible no
+    dibujar un límite a dibujarlo en la escala equivocada.
+    """
+    code = canonicalize_gas_type(gas) if gas else None
+    if not code:
+        return []
+    factor = canonical_factor(code, unit)
+    if not factor:
+        return []
+    when = at or datetime.now(timezone.utc)
+    rows = (
+        db.query(NormativeThreshold)
+        .filter(NormativeThreshold.gas_code == code, NormativeThreshold.valid_from <= when)
+        .order_by(NormativeThreshold.valid_from.desc())
+        .all()
+    )
+    seen: set[tuple[str, str, str]] = set()
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        key = (row.level, row.metric, row.direction)
+        if key in seen:
+            continue
+        seen.add(key)
+        value = float(row.value) / factor
+        out.append(
+            {
+                "level": copy.status_key(row.level),
+                "direction": row.direction,
+                "metric": row.metric,
+                "value": round(value, 6),
+                "label": copy.limit_label(row.level, row.metric, value, unit or ""),
+            }
+        )
+    return sorted(out, key=lambda item: item["value"])

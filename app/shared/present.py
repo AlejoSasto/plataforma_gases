@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 from app.modules.catalog import repository as catalog_repo
 from app.modules.forecasting import repository as forecast_repo
 from app.shared import copy
-from app.shared.formatting import display_gas, format_datetime_short
+from app.shared.formatting import display_gas, format_datetime_short, format_system_time
+from app.shared.limits import limits_in_unit
 from app.shared.reading_dates import BOGOTA
 from ml_core.forecasting.problem import ProblemSpec
 
@@ -167,7 +168,10 @@ def present_alert(alert: dict[str, Any]) -> dict[str, Any]:
         val = presented.get(key)
         if isinstance(val, datetime):
             # Marcas del sistema (UTC real) → hora de Colombia, como la fecha de carga.
-            if val.tzinfo is not None:
+            # Los avisos históricos nacen de una medición: su inicio y su cierre ya
+            # vienen con la hora de pared del detector.
+            from_reading = alert.get("origin") == "historico" and key != "acknowledged_at"
+            if val.tzinfo is not None and not from_reading:
                 val = val.astimezone(BOGOTA)
             presented[key] = format_datetime_short(val)
     return presented
@@ -230,16 +234,7 @@ def chart_now_and_next(
     gas_code = sensor.gas_type if sensor else None
     thresholds = []
     if gas_code:
-        for row in catalog_repo.thresholds_for_gas(db, gas_code):
-            word = copy.status_word(row.level)
-            val = float(row.value)
-            thresholds.append(
-                {
-                    "label": f"{word} · {copy.number_es(val)} %",
-                    "value": val,
-                    "level": copy.status_key(row.level),
-                }
-            )
+        thresholds = limits_in_unit(db, gas_code, sensor.unit)
     if not expected:
         # Últimas ~60 lecturas reales cuando no hay pronóstico usable (B12)
         measured = []
@@ -347,7 +342,7 @@ def data_quality(db: Session) -> dict[str, Any]:
             {
                 "code": i.code,
                 "severity": i.severity,
-                "when": format_datetime_short(i.detected_at),
+                "when": format_system_time(i.detected_at),
             }
             for i in issues
         ],
