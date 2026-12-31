@@ -18,12 +18,47 @@ Documentación canónica:
 
 ## Arranque con Docker (recomendado)
 
-```bash
-copy .env.example .env
-docker compose up -d --build
-curl http://localhost:8000/health
-# UI: http://localhost:8000/ingresar
+1. Copia la configuración:
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+2. Abre `.env` y escribe `SUPERADMIN_PASSWORD` (8 caracteres o más). Es la contraseña con la que vas a ingresar.
+   Para usar el asistente escribe también tu propia `GEMINI_API_KEY`; sin ella, pon `ASSISTANT_PROVIDER=off`.
+3. Enciende todo:
+
+   ```powershell
+   docker compose up -d --build
+   ```
+
+4. Entra a http://localhost:8000/ingresar con `admin@vigia.local` y esa contraseña.
+
+La primera vez tarda varios minutos: arma la aplicación, crea las tablas, los roles, los gases y el
+usuario, y carga las lecturas reales con sus avisos. Los datos aumentados se cargan después, con la
+app ya encendida. Las siguientes veces solo se aplica lo que falte; no se tocan datos ni contraseñas.
+
+Si algo falla, el motivo sale en:
+
+```powershell
+docker compose logs preparar
 ```
+
+### Empezar de cero
+
+**Borra toda la base de ese computador**: usuarios, avisos y lecturas cargadas después.
+
+```powershell
+docker compose down -v
+```
+
+```powershell
+docker compose up -d --build
+```
+
+También hace falta si cambiaste `DB_PASSWORD` después de la primera vez: la base conserva la contraseña con la que se creó.
+
+### Puertos
 
 | Servicio | Puerto host |
 |----------|-------------|
@@ -41,7 +76,8 @@ Credenciales locales (solo DEV):
 - Contraseña: la de `SUPERADMIN_PASSWORD` en `.env` (no se documenta aquí)
 - Entrada: http://localhost:8000/ingresar
 
-Si no existen: `python scripts/create_superadmin.py` (usa `SUPERADMIN_*` de `.env`).  
+Docker crea ese usuario la primera vez. Para cambiar su contraseña después, edita `.env` y ejecuta
+`docker compose run --rm preparar python scripts/create_superadmin.py`.  
 `python scripts/audit_demo_data.py` debe salir limpio (sin `@example.com`).
 
 ## Arranque local (app en el host)

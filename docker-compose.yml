@@ -28,7 +28,37 @@ services:
       - mlflow_data:/mlartifacts
       - mlflow_db:/mlflow
 
+  # Prepara la base antes de encender la app. Solo crea lo que falta (scripts/preparar_base.py).
+  # Para ver cómo va: docker compose logs -f preparar
+  preparar: &preparar
+    # La misma imagen de la app: se arma una sola vez.
+    image: ${COMPOSE_PROJECT_NAME}-app
+    pull_policy: never
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:${DB_PASSWORD}@db:5432/proyecto_gases
+    command: ["python", "scripts/preparar_base.py"]
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./app:/app/app:ro
+      - ./ml_core:/app/ml_core:ro
+      - ./migrations:/app/migrations:ro
+      - ./scripts:/app/scripts:ro
+      - ./data/processed:/app/data/processed:ro
+      - ./reports/diagnostico/diagnostico_g1.json:/app/reports/diagnostico/diagnostico_g1.json:ro
+
+  # Los datos aumentados tardan más: se cargan aparte, con la app ya encendida.
+  preparar-aumentado:
+    <<: *preparar
+    command: ["python", "scripts/preparar_base.py", "--aumentado"]
+    depends_on:
+      preparar:
+        condition: service_completed_successfully
+
   app:
+    image: ${COMPOSE_PROJECT_NAME}-app
     build:
       context: .
       dockerfile: docker/Dockerfile.app
@@ -39,6 +69,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      preparar:
+        condition: service_completed_successfully
       mlflow:
         condition: service_started
     ports:
