@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta, timezone
-from typing import Any, Optional
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
 
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
-from app.modules.alerts.models import Alert
 from app.modules.alerts import service as alerts_service
-from app.modules.forecasting.models import Forecast
+from app.modules.alerts.models import Alert
 from app.modules.forecasting import repository as forecast_repo
+from app.modules.forecasting.models import Forecast
 from app.modules.ml_training.models import ModelRegistry, TrainingJob
 from app.modules.sensors_ingestion.models import EtlRun, GasReading, Sensor, Site
 from app.modules.stakeholders.models import AlertNotification
@@ -61,7 +61,7 @@ def get_sensor(db: Session, sensor_id: int) -> Sensor:
     return sensor
 
 
-def semaforo(db: Session, *, site_id: Optional[int] = None, user=None) -> list[dict[str, Any]]:
+def semaforo(db: Session, *, site_id: int | None = None, user=None) -> list[dict[str, Any]]:
     from app.shared.access import scoped_site_ids
 
     q = db.query(Sensor, Site).join(Site, Sensor.site_id == Site.id)
@@ -110,6 +110,8 @@ def semaforo(db: Session, *, site_id: Optional[int] = None, user=None) -> list[d
                 "last_at": format_datetime_short(last_reading.tiempo_inicio)
                 if last_reading
                 else None,
+                "last_ts": last_reading.tiempo_inicio.isoformat() if last_reading else None,
+                "is_negative": bool(last_reading and last_reading.leyendo is not None and last_reading.leyendo < 0),
                 "probability": None,
                 "predicted_concentration": forecast_repo.q50_for(last_fc) if last_fc else None,
                 "horizon_minutes": None,
@@ -171,7 +173,7 @@ def series_for_sensor(
 def forecast_by_gas(
     db: Session,
     *,
-    site_id: Optional[int] = None,
+    site_id: int | None = None,
     hours: int = 6,
     horizon_minutes: float = 7.5,
 ) -> dict[str, Any]:
@@ -283,7 +285,7 @@ def forecast_by_gas(
                     else base_ts
                 )
                 if last_t.tzinfo is None:
-                    last_t = last_t.replace(tzinfo=timezone.utc)
+                    last_t = last_t.replace(tzinfo=UTC)
                 future_t = last_t + timedelta(minutes=float(h))
                 forecast_points = [
                     {
@@ -364,54 +366,52 @@ def alertas_activas(
     return [alerts_service.alert_to_dict(db, a) for a in items]
 
 
-def executive_kpis(db: Session, *, days: int = 30, user_id: Optional[int] = None) -> dict[str, Any]:
-    since = datetime.now(timezone.utc) - timedelta(days=days)
+def period_end(db: Session) -> tuple[datetime, bool]:
+    """Fin del periodo: ahora o, si los datos son viejos, la última lectura."""
+    now = datetime.now(UTC)
+    latest = db.query(func.max(GasReading.tiempo_inicio)).scalar()
+    if latest is None:
+        return now, False
+    if latest.tzinfo is None:
+        latest = latest.replace(tzinfo=UTC)
+    if latest >= now - timedelta(days=1):
+        return now, False
+    return latest, True
+
+
+def executive_kpis(db: Session, *, days: int = 30, user_id: int | None = None) -> dict[str, Any]:
+    from app.shared import copy
+
+    end, anchored = period_end(db)
+    since = end - timedelta(days=days)
     visible = alert_ids_visible_to_user(db, user_id) if user_id else None
-    q = db.query(Alert).filter(Alert.created_at >= since)
+    q = (
+        db.query(Alert, Site.name)
+        .join(Sensor, Sensor.id == Alert.sensor_id)
+        .outerjoin(Site, Site.id == Sensor.site_id)
+        .filter(Alert.created_at >= since)
+    )
     if visible is not None:
-        if not visible:
-            return {
-                "days": days,
-                "by_level": {},
-                "total": 0,
-                "avg_resolution_hours": None,
-                "top_site": None,
-                "trend": [],
-            }
-        q = q.filter(Alert.id.in_(visible))
-    alerts = q.all()
+        q = q.filter(Alert.id.in_(visible or {-1}))
+    rows = q.all()
     by_level: dict[str, int] = {}
-    for a in alerts:
-        by_level[a.level] = by_level.get(a.level, 0) + 1
-
-    resolved = [a for a in alerts if a.resolved_at is not None]
-    avg_hours = None
-    if resolved:
-        deltas = [
-            (a.resolved_at - a.created_at).total_seconds() / 3600.0
-            for a in resolved
-            if a.resolved_at and a.created_at
-        ]
-        if deltas:
-            avg_hours = round(sum(deltas) / len(deltas), 2)
-
     site_counts: dict[str, int] = {}
-    from app.shared.formatting import display_site_name
-
-    for a in alerts:
-        d = alerts_service.alert_to_dict(db, a)
-        name = display_site_name(d.get("site_name")) or "—"
+    day_counts: dict[str, dict[str, int]] = {}
+    closed_by_people: list[float] = []
+    durations: list[float] = []
+    for alert, raw_site in rows:
+        level = copy.status_key(alert.level)
+        by_level[level] = by_level.get(level, 0) + 1
+        name = display_site_name(raw_site) or "—"
         site_counts[name] = site_counts.get(name, 0) + 1
-    top_site = None
-    if site_counts:
-        top_site = max(site_counts.items(), key=lambda x: x[1])
+        day = day_counts.setdefault(alert.created_at.date().isoformat(), {})
+        day[level] = day.get(level, 0) + 1
+        if alert.resolved_at is not None:
+            seconds = (alert.resolved_at - alert.created_at).total_seconds()
+            (closed_by_people if alert.human_handled else durations).append(seconds)
 
-    # trend by day
-    day_counts: dict[str, int] = {}
-    for a in alerts:
-        key = a.created_at.date().isoformat()
-        day_counts[key] = day_counts.get(key, 0) + 1
-    trend = [{"date": k, "count": day_counts[k]} for k in sorted(day_counts.keys())]
+    def mean(values: list[float], unit: float) -> float | None:
+        return round(sum(values) / len(values) / unit, 2) if values else None
 
     ranking = [
         {"name": name, "count": count}
@@ -419,12 +419,18 @@ def executive_kpis(db: Session, *, days: int = 30, user_id: Optional[int] = None
     ]
     return {
         "days": days,
+        "period_label": f"{since:%d/%m/%Y} – {end:%d/%m/%Y}",
+        "anchored": anchored,
         "by_level": by_level,
-        "total": len(alerts),
-        "avg_resolution_hours": avg_hours,
-        "top_site": {"name": top_site[0], "count": top_site[1]} if top_site else None,
+        "total": len(rows),
+        "avg_resolution_hours": mean(closed_by_people, 3600.0),
+        "avg_duration_minutes": mean(durations, 60.0),
+        "top_site": ranking[0] if ranking else None,
         "ranking": ranking,
-        "trend": trend,
+        "trend": [
+            {"date": d, "count": sum(day_counts[d].values()), **{k: day_counts[d].get(k, 0) for k in ("vigilar", "actuar", "evacuar")}}
+            for d in sorted(day_counts)
+        ],
     }
 
 
@@ -580,11 +586,25 @@ def mine3d_snapshot(db: Session, user=None) -> dict[str, Any]:
     from app.shared.formatting import display_site_name
 
     by_site: dict[int, dict[str, Any]] = {}
-    for card in semaforo(db, user=user):
+    by_gas: dict[int, dict[str, dict[str, Any]]] = {}
+    cards = sorted(semaforo(db, user=user), key=lambda c: c.get("last_ts") or "", reverse=True)
+    for card in cards:
         key = copy.status_key(card.get("risk_level")) if card.get("last_value") is not None else "sin_datos"
         site_id = card["site_id"]
         current = by_site.get(site_id)
         rank = _STATUS_ORDER.index(key) if key in _STATUS_ORDER else 0
+        # Por gas: el detector más grave y, a igualdad, el que midió más tarde.
+        gas = by_gas.setdefault(site_id, {}).get(card["gas_code"])
+        if gas is None or rank > gas["rank"]:
+            by_gas[site_id][card["gas_code"]] = {
+                "code": card["gas_code"],
+                "name": card.get("gas_type"),
+                "rank": rank,
+                "status": key,
+                "reading": copy.zone_reading(None, card.get("last_value"), card.get("unit")),
+                "sensor_id": card["sensor_id"],
+                "href": f"/sensores/{card['sensor_id']}",
+            }
         if current is None or rank > current["rank"]:
             by_site[site_id] = {
                 "id": site_id,
@@ -606,6 +626,7 @@ def mine3d_snapshot(db: Session, user=None) -> dict[str, Any]:
                 "status": zone["status"],
                 "reading": zone["reading"],
                 "href": f"/zonas/{zone['id']}",
+                "gases": [by_gas[zone["id"]][code] for code in sorted(by_gas[zone["id"]])],
             }
         )
     galleries = [{"from": zones[i]["id"], "to": zones[i + 1]["id"]} for i in range(count - 1)]
@@ -618,7 +639,7 @@ def mine3d_snapshot(db: Session, user=None) -> dict[str, Any]:
         "zones": zones,
         "galleries": galleries,
         "worst": worst,
-        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "updated_at": datetime.now(UTC).isoformat(),
     }
 
 
@@ -628,7 +649,7 @@ def hoy_turno_snapshot(db: Session, *, user_id: int) -> dict[str, Any]:  # noqa:
 
     from app.shared import copy
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     open_count = (
         db.query(Alert)
@@ -652,7 +673,7 @@ def hoy_turno_snapshot(db: Session, *, user_id: int) -> dict[str, Any]:  # noqa:
     if oldest and oldest.created_at:
         created = oldest.created_at
         if created.tzinfo is None:
-            created = created.replace(tzinfo=timezone.utc)
+            created = created.replace(tzinfo=UTC)
         wait_min = max(0, int((now - created).total_seconds() // 60))
     return {
         "open_count": open_count,
@@ -661,6 +682,9 @@ def hoy_turno_snapshot(db: Session, *, user_id: int) -> dict[str, Any]:  # noqa:
         "summary": copy.hoy_turno_summary(open_count, seen_count),
         "wait_phrase": copy.hoy_ack_wait(wait_min),
     }
+
+
+HOY_ROWS = 8
 
 
 def zone_hoy_panel(
@@ -677,23 +701,29 @@ def zone_hoy_panel(
     raw = semaforo(db, site_id=site_id, user=user)
     cards = [present.present_card(c) for c in raw]
     order = {"evacuar": 4, "actuar": 3, "vigilar": 2, "normal": 1, "sin_datos": 0}
-    focus = max(cards, key=lambda c: order.get(c["status_key"], 0)) if cards else None
+    # El gráfico muestra el detector más grave y, a igualdad, el que midió más tarde.
+    focus = (
+        max(cards, key=lambda c: (order.get(c["status_key"], 0), c.get("last_ts") or "")) if cards else None
+    )
     chart_payload = None
     if focus and focus.get("sensor_id"):
         try:
             chart_payload = present.chart_now_and_next(db, int(focus["sensor_id"]))
         except Exception:  # noqa: BLE001
             chart_payload = None
-    gas_rows = [
-        [c["gas_type"], c["now_txt"], c["next_txt"], c["status_word"]]
-        for c in sorted(cards, key=lambda x: (-order.get(x["status_key"], 0), x.get("gas_type") or ""))
-    ]
+    ordered = sorted(cards, key=lambda c: c.get("last_ts") or "", reverse=True)
+    ordered.sort(key=lambda c: -order.get(c["status_key"], 0))
     return {
         "site_name": display_site_name(site.name),
         "site_id": site_id,
         "horizon": horizon,
-        "title": copy.zone_ahead_title(display_site_name(site.name), horizon),
-        "gas_rows": gas_rows,
+        "title": (
+            copy.zone_ahead_title(display_site_name(site.name), horizon)
+            if (chart_payload or {}).get("has_forecast")
+            else copy.zone_measured_title(display_site_name(site.name))
+        ),
+        "rows": ordered[:HOY_ROWS],
+        "rows_total": len(ordered),
         "gas_columns": list(copy.HOY_GAS_COLS),
         "chart_payload": chart_payload,
         "focus": focus,
@@ -710,7 +740,7 @@ def shift_review(
     """Avisos en un turno (mañana, tarde, noche) para revisión mínima."""
     from zoneinfo import ZoneInfo
 
-    from app.shared import present
+    from app.shared import copy, present
     from app.shared.access import scoped_site_ids
 
     bogota = ZoneInfo("America/Bogota")
@@ -725,22 +755,22 @@ def shift_review(
         end_local = datetime.combine(day + timedelta(days=1), end_t, tzinfo=bogota)
     else:
         end_local = datetime.combine(day, end_t, tzinfo=bogota)
-    start_utc = start_local.astimezone(timezone.utc)
-    end_utc = end_local.astimezone(timezone.utc)
+    start_utc = start_local.astimezone(UTC)
+    end_utc = end_local.astimezone(UTC)
 
     scope = scoped_site_ids(db, user) if user is not None else None
     # Los avisos históricos guardan la hora de pared de la medición; los demás, UTC real.
-    start_wall = start_local.replace(tzinfo=timezone.utc)
-    end_wall = end_local.replace(tzinfo=timezone.utc)
+    start_wall = start_local.replace(tzinfo=UTC)
+    end_wall = end_local.replace(tzinfo=UTC)
     q = db.query(Alert).filter(
         or_(
             and_(
-                Alert.origin == "historico",
+                Alert.origin.in_(copy.WALL_CLOCK_ORIGINS),
                 Alert.created_at >= start_wall,
                 Alert.created_at < end_wall,
             ),
             and_(
-                Alert.origin != "historico",
+                Alert.origin.not_in(copy.WALL_CLOCK_ORIGINS),
                 Alert.created_at >= start_utc,
                 Alert.created_at < end_utc,
             ),

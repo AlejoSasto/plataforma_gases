@@ -66,3 +66,25 @@ def limits_in_unit(
             }
         )
     return sorted(out, key=lambda item: item["value"])
+
+
+def limit_for_reading(
+    db: Session, gas: str | None, unit: str | None, level: str | None, value: float | None
+) -> dict[str, Any] | None:
+    """El límite que explica un aviso: el de su nivel que la lectura cruzó.
+
+    El oxígeno tiene límite por arriba y por abajo: con 19,4 %vol el que cuenta es
+    19,5, no 23,5. Si la lectura no cruzó ninguno se toma el más cercano.
+    """
+    limits = limits_in_unit(db, gas, unit)
+    options = [item for item in limits if item["level"] == copy.status_key(level)] or limits
+    if not options:
+        return None
+    if value is None:
+        return options[0]
+    crossed = [
+        item
+        for item in options
+        if (value <= item["value"] if item["direction"] == "below" else value >= item["value"])
+    ]
+    return min(crossed or options, key=lambda item: abs(item["value"] - value))

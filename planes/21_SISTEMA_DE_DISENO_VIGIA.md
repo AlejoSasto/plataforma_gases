@@ -196,7 +196,7 @@ Archivo tiene raíz de grotesca industrial; su eje de ancho permite títulos sem
 - Los colores siempre salen de variables CSS, así el modo sala funciona sin código extra.
 - Máximo dos series de marca (medido y esperado) más los colores de estado.
 - Ejes con formato es-CO; las etiquetas del eje X ocultan solapes (`hideOverlap`).
-- Sin animación de entrada.
+- Entrada breve (700 ms); ninguna si la persona pide movimiento reducido (36.0.6, a pedido de Alejo).
 - Los gráficos de confiabilidad son barras simples con el valor encima en frase (“9 de 10”).
 - Todo en `app/static/js/charts.js` con una función por tipo. Ningún template configura ECharts a mano.
 

@@ -13,6 +13,7 @@ from app.modules.assistant.tools.params import BuscarAvisos, DetalleAviso
 from app.modules.sensors_ingestion.models import Sensor
 from app.modules.users.models import User
 from app.shared.access import canonical_role, scoped_site_ids
+from app.shared.copy import WALL_CLOCK_ORIGINS
 
 
 def buscar(db: Session, user: User, params: BuscarAvisos, ctx: dict[str, Any]) -> dict[str, Any]:
@@ -37,7 +38,7 @@ def buscar(db: Session, user: User, params: BuscarAvisos, ctx: dict[str, Any]) -
     )
     anticipados = sum(1 for row in rows if row["tipo"] == "anticipado")
     historic = is_historic(end, data_until, params.origen) or any(
-        row.get("origen") == "historico" for row in rows
+        row.get("origen") in WALL_CLOCK_ORIGINS for row in rows
     )
     return envelope(
         data_until=data_until,
@@ -74,7 +75,7 @@ def detalle(db: Session, user: User, params: DetalleAviso, ctx: dict[str, Any]) 
     data_until = payload.get("lectura_en") or payload.get("fecha")
     return envelope(
         data_until=data_until,
-        historic=payload.get("origen") == "historico" or is_historic(None, data_until, payload.get("origen")),
+        historic=payload.get("origen") in WALL_CLOCK_ORIGINS or is_historic(None, data_until, payload.get("origen")),
         clamped=False,
         payload=payload,
     )

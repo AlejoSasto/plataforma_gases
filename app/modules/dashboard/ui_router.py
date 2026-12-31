@@ -476,6 +476,20 @@ def equipo_detail_gone(sensor_id: int) -> RedirectResponse:
     return _gone(f"/sensores/{sensor_id}")
 
 
+def _group_by_gas(cards: list[dict]) -> list[dict]:
+    """Detectores de la zona agrupados por gas; en cada grupo, primero los más graves."""
+    order = {"evacuar": 0, "actuar": 1, "vigilar": 2, "normal": 3, "sin_datos": 4}
+    groups: dict[str, list[dict]] = {}
+    for card in sorted(cards, key=lambda c: c.get("last_ts") or "", reverse=True):
+        groups.setdefault(card.get("gas_type") or "Gas", []).append(card)
+    out = []
+    for gas in sorted(groups):
+        rows = sorted(groups[gas], key=lambda c: order.get(c["status_key"], 4))
+        text = copy.ZONAS_UI["group_title_one" if len(rows) == 1 else "group_title"]
+        out.append({"title": text.format(gas=gas, n=len(rows)), "rows": rows})
+    return out
+
+
 @router.get("/zonas/{site_id}", response_class=HTMLResponse)
 def zona_detail(
     site_id: int,
@@ -519,7 +533,8 @@ def zona_detail(
         active_nav="zonas",
         site={"id": site.id, "name": site.name, "description": site.description},
         cards=cards,
-        detectors=raw_cards,
+        gas_groups=_group_by_gas(cards),
+        has_negative=any(c.get("is_negative") for c in cards),
         alerts=alerts,
         status_key=status_key,
         tab=tab_key,
@@ -687,7 +702,7 @@ def aviso_detalle(
     if visible is not None and alert_id not in visible:
         raise PermissionDeniedError("Aviso fuera de tus suscripciones")
     data = present.present_alert(alerts_service.alert_to_dict(db, alert))
-    chart_payload = present.chart_now_and_next(db, alert.sensor_id)
+    chart_payload = present.chart_around_alert(db, alert)
     return _render(
         request,
         "alerts/detail.html",
@@ -784,6 +799,9 @@ def tablero_page(
         vista=vista,
         mode=kpis.get("mode") or "ultimos",
         kpis=kpis,
+        avisos=tablero_service.avisos_lista(
+            db, user, desde=desde, hasta=hasta, hours=hours, site_id=site_id, gas=gas
+        ),
         gas=gas or "",
         gas_selected=gas_selected,
         gas_chips=gas_chips,

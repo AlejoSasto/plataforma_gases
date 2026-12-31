@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header, alert_list, empty_state, filter_bar, pager, button %}
+{% from "components/macros.html" import page_header, alert_list, empty_state, filter_bar, pager, button, augmented_offer %}
 {% block page_title %}{{ copy.NAV.avisos }}{% endblock %}
 {% block content %}
 {{ page_header(copy.NAV.avisos, purpose=copy.PAGE_PURPOSE.avisos, help_slug="avisos") }}
@@ -54,6 +54,7 @@
       <option value="">{{ copy.ACTIONS.all }}</option>
       <option value="en_vivo" {% if origin == 'en_vivo' %}selected{% endif %}>{{ copy.AVISOS_UI.origin_live }}</option>
       <option value="historico" {% if origin == 'historico' %}selected{% endif %}>{{ copy.AVISOS_UI.origin_historic }}</option>
+      {% if data_variant() == "aumentado" %}<option value="aumentado" {% if origin == 'aumentado' %}selected{% endif %}>{{ copy.AUG_MODE.origin }}</option>{% endif %}
     </select>
   </div>
   <div class="col-auto">{{ button(copy.ACTIONS.filter, "neutral", type="submit") }}</div>
@@ -72,6 +73,7 @@
   {% if not live_alerts and not historic_alerts %}{{ alert_list(alerts, can_resolve) }}{% endif %}
   {{ pager(page, pages, "/avisos?" ~ filter_qs ~ "&page=") }}
 {% else %}
+  {{ augmented_offer(request, permissions) }}
   {% if status == 'resuelta' %}
     {{ empty_state("bell-off", copy.EMPTY.avisos_cerrados_title, copy.EMPTY.avisos_cerrados_text) }}
   {% elif status_counts.resuelta %}

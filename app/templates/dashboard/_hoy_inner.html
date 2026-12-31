@@ -1,14 +1,14 @@
-{% from "components/macros.html" import status_banner, zone_card, alert_list, empty_state, status_legend, mine3d, first_steps, button, reading_dates_block %}
+{% from "components/macros.html" import status_banner, zone_card, alert_list, empty_state, status_legend, mine3d, first_steps, button, reading_dates_block, augmented_offer %}
 <header class="hoy-head">
   <div class="hoy-head__topo" aria-hidden="true"><img src="/static/img/curvas-nivel.svg" alt=""></div>
   <div class="hoy-head__body">
-    {{ status_banner(banner_summary, banner_level, banner, clock, "") }}
+    {{ status_banner(banner_summary, banner_level, banner ~ ((" " ~ copy.HOY_ZONE.last_known.format(fecha=data_fresh.as_of)) if data_fresh.state == "historical" else ""), clock, "") }}
   </div>
 </header>
 
 <div class="container-fluid px-0">
   <div class="row g-4">
-    <div class="col-12 order-1 order-xl-1 col-xl-7">
+    <div class="col-12 order-1 order-xl-1 col-xl-5">
       <section class="card card-vigia border-0 shadow-sm h-100">
         <div class="card-header bg-transparent border-0 d-flex align-items-center justify-content-between">
           <h2 class="h5 mb-0">{{ copy.OPEN_ALERTS }}{% if open_alerts_count %} ({{ open_alerts_count }}){% endif %}</h2>
@@ -18,11 +18,12 @@
         {% endif %}
         {% if alerts %}
           <p class="px-3 mb-2 small text-body-secondary">{{ copy.ALERT_FACTS.priority_note }}</p>
-          {{ alert_list(alerts, can_resolve) }}
+          {{ alert_list(alerts[:2], can_resolve) }}
           <div class="card-body pt-0">{{ button(copy.see_all_alerts(open_alerts_count), "link", href="/avisos") }}</div>
         {% else %}
           <div class="card-body">
             {{ empty_state("st_normal", copy.EMPTY.hoy_avisos_title, copy.EMPTY.hoy_avisos_text, tone="normal", compact=true) }}
+            {{ augmented_offer(request, permissions) }}
           </div>
         {% endif %}
       </section>
@@ -37,7 +38,7 @@
       {% endif %}
     </div>
 
-    <div class="col-12 order-2 order-xl-2 col-xl-5">
+    <div class="col-12 order-2 order-xl-2 col-xl-7">
       {% if setup_steps %}{{ first_steps(setup_steps) }}{% endif %}
       <section class="card card-vigia border-0 shadow-sm">
         <div class="card-header bg-transparent border-0"><h2 class="h5 mb-0">{{ copy.MINE_NOW }}</h2></div>

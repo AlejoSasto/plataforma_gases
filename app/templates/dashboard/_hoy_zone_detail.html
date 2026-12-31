@@ -1,14 +1,21 @@
-{% from "components/macros.html" import chart, data_table, empty_state %}
+{% from "components/macros.html" import chart, detector_table, empty_state %}
 {% if zone_panel %}
 <section class="card card-vigia border-0 shadow-sm">
   <div class="card-header bg-transparent border-0"><h2 class="h5 mb-0">{{ zone_panel.title }}</h2></div>
   <div class="card-body stack">
-    {{ data_table(zone_panel.gas_columns, zone_panel.gas_rows, reading_cols=(1, 2)) }}
     {% if zone_panel.chart_payload %}
       {{ chart("now", data_json=zone_panel.chart_payload) }}
     {% else %}
       <p class="text-body-secondary mb-0">{{ copy.NO_MODEL }}</p>
     {% endif %}
+    <div>
+      <h3 class="h6 mb-1">{{ copy.HOY_ZONE.table_title }}</h3>
+      <p class="small text-body-secondary mb-2">{{ copy.HOY_ZONE.table_help }}</p>
+      {{ detector_table(zone_panel.rows, copy.HOY_ZONE.table_title) }}
+      {% if zone_panel.rows_total > zone_panel.rows|length %}
+      <p class="mt-2 mb-0"><a href="/zonas/{{ zone_panel.site_id }}">{{ copy.HOY_ZONE.see_all.format(n=zone_panel.rows_total) }}</a></p>
+      {% endif %}
+    </div>
   </div>
 </section>
 {% elif cards %}

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header, breadcrumbs, status_banner, zone_card, alert_list, empty_state, status_badge, button %}
+{% from "components/macros.html" import page_header, breadcrumbs, status_banner, detector_table, alert_list, empty_state, button, icon, augmented_offer %}
 {% block page_title %}{{ site.name }}{% endblock %}
 {% block breadcrumbs %}{{ breadcrumbs([(copy.NAV.zonas, "/zonas"), (site.name, "")]) }}{% endblock %}
 {% block content %}
@@ -12,49 +12,45 @@
   <li class="nav-item"><a class="nav-link{% if tab == 'avisos' %} active{% endif %}" href="/zonas/{{ site.id }}?tab=avisos">{{ copy.ZONAS_UI.tab_alerts }}</a></li>
 </ul>
 
-{% if tab == 'gases' %}
-  {% if not cards %}
-    {{ empty_state("circle-dashed", copy.ZONAS_UI.empty_zone, copy.ZONAS_UI.empty_zone_text) }}
-  {% else %}
-  <div class="row g-3">
-    {% for c in cards %}
-    <div class="col-12 col-md-6">{{ zone_card(c) }}</div>
-    {% endfor %}
-  </div>
-  {% endif %}
+{% if tab != 'avisos' and not cards %}
+  {{ empty_state("circle-dashed", copy.ZONAS_UI.empty_zone, copy.ZONAS_UI.empty_zone_text) }}
+{% elif tab == 'gases' %}
+  <h2 class="h4 mb-1">{{ copy.ZONAS_UI.gases_title }}</h2>
+  <p class="text-body-secondary mb-4">{{ copy.ZONAS_UI.gases_help }}</p>
+  {% for g in gas_groups %}
+  <section class="card card-vigia border-0 shadow-sm mb-4">
+    <div class="card-body">
+      <h3 class="h5 mb-3">{{ g.title }}</h3>
+      {{ detector_table(g.rows, g.title, show_gas=false) }}
+    </div>
+  </section>
+  {% endfor %}
 {% elif tab == 'detectores' %}
-  <div class="table-responsive">
-    <table class="table table-hover align-middle table-vigia">
-      <thead>
-        <tr>
-          <th scope="col">{{ copy.ZONAS_UI.detector_code }}</th>
-          <th scope="col">{{ copy.ZONAS_UI.gas }}</th>
-          <th scope="col">{{ copy.ZONAS_UI.reading }}</th>
-          <th scope="col">{{ copy.ZONAS_UI.updated }}</th>
-          <th scope="col">{{ copy.ACTIONS.level }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for d in detectors %}
-        <tr>
-          <td><a href="/sensores/{{ d.sensor_id }}">{{ d.sensor_code }}</a></td>
-          <td>{{ d.gas_type }}</td>
-          <td class="col-reading">{% if d.last_value %}{{ d.last_value }}{% if d.unit %} {{ d.unit }}{% endif %}{% else %}—{% endif %}</td>
-          <td>{{ d.last_at or "—" }}</td>
-          <td>{{ status_badge(d.risk_level) }}</td>
-        </tr>
-        {% else %}
-        <tr><td colspan="5" class="text-body-secondary">{{ copy.EMPTY.tabla }}</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
+  <section class="card card-vigia border-0 shadow-sm mb-4">
+    <div class="card-body">
+      <h2 class="h4 mb-1">{{ copy.ZONAS_UI.detectors_title }}</h2>
+      <p class="text-body-secondary mb-3">{{ copy.ZONAS_UI.gases_help }}</p>
+      {{ detector_table(cards|sort(attribute="sensor_code"), copy.ZONAS_UI.detectors_title) }}
+    </div>
+  </section>
 {% else %}
+  <h2 class="h4 mb-3">{{ copy.ZONAS_UI.alerts_title }}</h2>
   {% if alerts %}
     {{ alert_list(alerts, can_resolve) }}
   {% else %}
     {{ empty_state("bell-off", copy.EMPTY_ALERTS_TITLE, copy.EMPTY_ALERTS_TEXT, compact=true) }}
+    {{ augmented_offer(request, permissions) }}
   {% endif %}
+{% endif %}
+
+{% if tab != 'avisos' and cards %}
+<aside class="card card-vigia border-0 shadow-sm">
+  <div class="card-body">
+    <h2 class="h6">{{ copy.ZONAS_UI.code_title }}</h2>
+    <p class="mb-0">{{ copy.ZONAS_UI.code_help }}</p>
+    {% if has_negative %}<p class="mt-3 mb-0"><span class="reading-flag">{{ icon("wrench-adjustable", 14) }}</span> {{ copy.ZONAS_UI.negative }}</p>{% endif %}
+  </div>
+</aside>
 {% endif %}
 
 <p class="mt-4">{{ button(copy.ACTIONS.back, "link", href="/zonas") }}</p>

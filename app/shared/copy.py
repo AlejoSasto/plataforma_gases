@@ -542,13 +542,27 @@ TABLERO_UI = {
     "chart_serie": "Evolución por gas",
     "chart_avisos": "Avisos por día",
     "chart_calor": "Intensidad por zona y hora",
-    "chart_ranking": "Equipos con más lecturas altas",
+    "chart_ranking": "Detectores con más avisos",
+    "chart_ranking_readings": "Detectores con más lecturas",
+    "serie_help": "Los puntos de color marcan los avisos: naranja, Actuar ya; rojo, Evacuar.",
+    "avisos_help": "Avisos ocurridos en el periodo, abiertos y cerrados.",
+    "evacuar_help": "Avisos del nivel más alto en el periodo",
+    "range": "Del {desde} al {hasta}",
+    "list_title": "Avisos del periodo",
+    "list_help": "Primero los de Evacuar y, dentro de cada nivel, los más recientes. Toca uno para ver qué pasó.",
+    "list_part": "Se muestran {n} de {total}. Acorta el periodo para ver los demás.",
+    "list_none": "No hubo avisos en este periodo.",
+    "col_when": "Cuándo",
+    "col_duration": "Duró",
+    "one_reading": "Una sola lectura",
+    "col_state": "Situación",
     "download_xlsx": "Descargar Excel",
     "gas_filter": "Gas",
     "from_date": "Desde",
     "to_date": "Hasta",
     "custom_period": "Personalizado",
 }
+ALERT_STATE = {"abierta": "Abierto", "reconocida": "Visto", "resuelta": "Cerrado"}
 TABLERO_EXPORT_TOO_MANY = (
     "Hay más de {max} filas en ese periodo. Acota la zona, el gas o las fechas y vuelve a descargar."
 )
@@ -829,7 +843,52 @@ INGENIERO_UI = {
     ),
 }
 
-HOY_GAS_COLS = ("Gas", "Ahora", "En 12 min", "Estado")
+HOY_GAS_COLS = ("Estado", "Gas", "Detector", "Última lectura", "Medida")
+HOY_ZONE = {
+    "table_title": "Última lectura de cada detector",
+    "table_help": "Primero los que necesitan atención. Toca una fila para ver su detalle.",
+    "see_all": "Ver los {n} detectores de la zona",
+    "last_known": "Es la última situación conocida: los datos llegan hasta el {fecha}.",
+}
+
+# Título y explicación de los gráficos de un detector.
+CHART_NOW = {
+    "title": "{gas}: lo que marcó el detector {codigo}",
+    "sub": "Zona {zona}. Últimas lecturas, hasta el {fecha}. La línea punteada es el límite permitido.",
+    "sub_alert": "Zona {zona}. Una hora antes y media hora después del aviso del {fecha}.",
+    "alert_mark": "Aviso",
+    "last_mark": "Última lectura",
+    "sub_no_limit": "Zona {zona}. Últimas lecturas, hasta el {fecha}.",
+}
+CHART_UI = {
+    "axis_time": "Hora de la medición",
+    "axis_date": "Fecha de la medición",
+    "axis_day": "Día",
+    "axis_hour": "Hora del día",
+    "axis_value": "Cantidad de gas",
+    "axis_alerts": "Número de avisos",
+    "axis_cases": "Número de casos",
+    "axis_readings": "Número de lecturas",
+    "axis_sensor": "Detector",
+    "axis_zone": "Zona",
+    "peak": "Más alto",
+    "low": "Más bajo",
+    "last": "Última lectura",
+    "save": "Guardar imagen",
+    "zoom_reset": "Ver todo",
+    "far": "Lejos del límite",
+    "over": "Pasó el límite",
+    "no_readings": "sin lecturas",
+    "at_limit": "{pct} % del límite",
+    "alerts_here": "{n} avisos de {nivel}",
+    "one_alert_here": "1 aviso de {nivel}",
+    "measured_at": "A las {t} el detector marcó {v}",
+    "measured_on": "El {t} el detector marcó {v}",
+    "expected_at": "A las {t} se esperan {v}",
+    "band": "entre {lo} y {hi}",
+    "total": "Total: {n}",
+    "help": "Arrastra la barra de abajo para acercar un tramo.",
+}
 
 HELP = {
     "search_label": "Buscar en el manual",
@@ -875,6 +934,27 @@ ZONAS_UI = {
     "tab_gases": "Gases",
     "tab_detectors": "Detectores",
     "tab_alerts": "Avisos de la zona",
+    "gases_title": "Lo que marca cada detector, por gas",
+    "gases_help": "Cada fila es un detector con su última lectura. Toca la fila para ver el detalle y su gráfica.",
+    "group_title": "{gas}: {n} detectores",
+    "group_title_one": "{gas}: 1 detector",
+    "detectors_title": "Detectores de la zona",
+    "alerts_title": "Avisos abiertos de la zona",
+    "status": "Estado",
+    "limit": "Límite más cercano",
+    "see": "Ver detalle",
+    "see_aria": "Ver el detalle del detector {codigo}",
+    "code_title": "¿Qué es el código del detector?",
+    "code_help": (
+        "Es la identificación del aparato. Lo que va antes de «#» es el número de serie del equipo; "
+        "lo que va después dice cuál de sus sensores midió, porque un mismo equipo mide varios gases. "
+        "Por ejemplo, 2209366013#S0001 es el sensor de monóxido de carbono del equipo 2209366013."
+    ),
+    "negative": (
+        "Una lectura por debajo de cero no es gas: es el cero del sensor que se corrió. "
+        "La mostramos tal como llegó y conviene calibrar ese detector."
+    ),
+    "negative_mark": "Por debajo de cero: revisar calibración",
     "empty_zone": "Esta zona aún no tiene sensores",
     "empty_zone_text": "Cuando haya lecturas, el estado aparecerá aquí.",
     "detector_code": "Código",
@@ -886,6 +966,7 @@ ZONAS_UI = {
 SENSOR_UI = {
     "title": "{gas} en {zona}",
     "code": "Código del detector: {code}",
+    "detector": "Código del detector",
     "now_next": "Ahora y lo que viene",
     "readings": "Últimas lecturas",
     "col_time": "Medida",
@@ -920,7 +1001,13 @@ RESUMEN_UI = {
     "kpi_evacuar_help": "Zonas que llegaron al nivel más alto",
     "kpi_close": "Horas hasta cerrar",
     "kpi_close_help": "Tiempo medio de respuesta del personal",
+    "kpi_duration": "Duración media",
+    "kpi_duration_help": "Tiempo que el gas estuvo fuera del límite",
     "kpi_top": "Zona con más avisos",
+    "kpi_top_count": "{n} avisos",
+    "anchored": "Contamos hacia atrás desde la última lectura: {periodo}.",
+    "ranking_help": "Avisos de cada zona en el periodo.",
+    "trend_help": "Cuántos avisos hubo cada día y de qué nivel.",
     "kpi_days": "Últimos {n} días",
     "ranking": "Zonas con más avisos",
     "trend": "Avisos por día",
@@ -933,7 +1020,12 @@ CONFIABILIDAD_UI = {
     "lead": "Anticipación",
     "missed": "No avisadas",
     "missed_help": "Situaciones peligrosas que no se avisaron. Las mostramos para no ocultar fallos.",
-    "sample": "Calculado con {n} situaciones reales.",
+    "unnecessary": "Avisos innecesarios",
+    "unnecessary_help": "Avisó y el gas no pasó el límite en los minutos siguientes.",
+    "chart_title": "Qué pasó con cada situación y cada aviso",
+    "chart_help": "Las dos primeras barras son situaciones peligrosas; la última, avisos que no hacían falta.",
+    "sample": "Calculado con {n} situaciones reales, del {periodo}.",
+    "sample_aug": "Calculado con {n} situaciones de datos aumentados, del {periodo}. No mide la mina real.",
     "unit_min": "{n} min",
 }
 
@@ -1031,6 +1123,9 @@ ADMIN_UI = {
 
 ORIGIN_LIVE = "en_vivo"
 ORIGIN_HISTORIC = "historico"
+ORIGIN_AUGMENTED = "aumentado"
+# Avisos que nacen de una medición: guardan la hora de pared del detector, no UTC real.
+WALL_CLOCK_ORIGINS = (ORIGIN_HISTORIC, ORIGIN_AUGMENTED)
 
 MINE3D = {
     "list_label": "Zonas de la mina por nivel",
@@ -1043,6 +1138,9 @@ MINE3D = {
     "zoom_out": "Alejar",
     "reset": "Vista inicial",
     "view_2d": "Vista en lista",
+    "help": "Arrastra para girar, usa + y − para acercar y toca un gas para ver su detalle.",
+    "note": "El dibujo es ilustrativo: aún no hay ubicación registrada de cada detector.",
+    "gas_label": "{gas}: {lectura}",
 }
 
 MINE_LEVELS = {
@@ -1116,7 +1214,7 @@ ALERT_KIND = {
     "confirmado": {
         "label": "Cruce confirmado por lectura",
         "icon": "aviso_confirmado",
-        "help": "El detector ya registró un valor por encima del límite.",
+        "help": "El detector ya registró un valor fuera del límite.",
     },
 }
 
@@ -1277,10 +1375,12 @@ def alert_card(
     why: str,
     action: str,
     kind: str = "anticipado",
+    below: bool = False,
 ) -> dict[str, str]:
     word = status_word(level)
     if kind == "confirmado":
-        headline = "El sensor ya marca un nivel por encima del límite"
+        side = "por debajo del mínimo permitido" if below else "por encima del límite"
+        headline = f"El sensor ya marca un nivel {side}"
     elif minutes is not None:
         headline = f"Se espera que llegue al límite en unos {minutes} minutos."
     else:
@@ -1307,8 +1407,7 @@ def reliability_lead(minutes: int) -> str:
 
 
 def reliability_fa(n: float) -> str:
-    pretty = number_es(n, 1)
-    return f"{pretty} aviso innecesario por turno"
+    return f"{number_es(n)} avisos innecesarios" if n != 1 else "1 aviso innecesario"
 
 
 def banner_summary(n_attention: int) -> str:
@@ -1337,6 +1436,10 @@ def hoy_ack_wait(minutes: int) -> str:
 
 def zone_ahead_title(site_name: str, horizon: int) -> str:
     return f"{site_name}: ahora y en los próximos {horizon} min"
+
+
+def zone_measured_title(site_name: str) -> str:
+    return f"{site_name}: últimas lecturas"
 
 
 def banner_sentence(
@@ -1423,6 +1526,8 @@ def client_strings() -> dict[str, Any]:
             "empty": CHART_EMPTY,
             "now": "Ahora",
             "alerts": "Avisos",
+            **CHART_UI,
+            "levels": {key: STATUS_WORD[key] for key in ("vigilar", "actuar", "evacuar")},
             "empty_lead": CHART_EMPTY_LEAD,
             "empty_generic": CHART_EMPTY_GENERIC,
         },
@@ -1570,6 +1675,9 @@ def operative_strings() -> list[str]:
         *FIRST_STEPS.values(),
         *AVISOS_UI.values(),
         *ZONAS_UI.values(),
+        *HOY_ZONE.values(),
+        *CHART_NOW.values(),
+        *CHART_UI.values(),
         *SENSOR_UI.values(),
         *HISTORIAL_UI.values(),
         *SALA_UI.values(),
@@ -1658,8 +1766,15 @@ AUG_MODE = {
     "aug": "Ver datos con data augmentation",
     "report_stamp": "DATOS AUMENTADOS – NO OPERATIVO",
     "report_note": "Conjunto aumentado: lecturas clonadas de meses reales. Solo para análisis; no usar para decisiones.",
+    "offer": "Mira esta pantalla con datos aumentados",
+    "offer_text": "Son copias de meses reales, solo para practicar y analizar. No envían avisos.",
+    "origin": "Datos aumentados",
     "empty": "El modo aumentado todavía no tiene datos. Ejecuta scripts/build_augmented_mode.py.",
 }
+
+# Avisos anticipados del modo aumentado (scripts/build_augmented_alerts.py).
+AUG_EARLY_MESSAGE = "{gas} venía acercándose al límite"
+AUG_EARLY_NOTE = "Aviso reconstruido con datos aumentados. No se envió a nadie."
 
 # Laboratorio: aviso anticipado entrenado con datos reales vs aumentados (lenguaje técnico permitido).
 LAB_AVISO = {

@@ -157,7 +157,7 @@
 {%- endmacro %}
 
 {% macro metric_big(value, label, help='') -%}
-<div class="card card-vigia border-0 shadow-sm">
+<div class="card card-vigia border-0 shadow-sm metric-card">
   <div class="card-body">{{ kpi(value, label, help=help) }}</div>
 </div>
 {%- endmacro %}
@@ -272,11 +272,63 @@
 {% endif %}
 {%- endmacro %}
 
-{% macro chart(kind, data_url='', data_json=none) -%}
-<div class="chart"
+{# Todo gráfico lleva título: el que se pasa o el que trae su contenido. #}
+{% macro chart(kind, data_url='', data_json=none, title='', sub='') -%}
+{% set _title = title or (data_json.title if data_json else '') %}
+{% set _sub = sub or (data_json.sub if data_json else '') %}
+<figure class="chart-figure">
+  {% if _title %}<figcaption class="chart-figure__head">
+    <span class="chart-figure__title">{{ _title }}</span>
+    {% if _sub %}<span class="chart-figure__sub">{{ _sub }}</span>{% endif %}
+  </figcaption>{% endif %}
+  <div class="chart" role="img" aria-label="{{ _title or copy.CHART_UI.axis_value }}"
      data-chart="{{ kind }}"
      {% if data_url %}data-url="{{ data_url }}"{% endif %}
      {% if data_json %}data-payload='{{ data_json | tojson }}'{% endif %}></div>
+</figure>
+{%- endmacro %}
+
+{# Filas de detectores: columnas fijas para que todas las tablas queden alineadas. #}
+{% macro detector_table(rows, caption, show_gas=true) -%}
+<div class="table-responsive">
+<table class="table table-hover align-middle table-vigia table-detectors{% if not show_gas %} table-detectors--one{% endif %}">
+  <caption class="visually-hidden">{{ caption }}</caption>
+  <thead><tr>
+    <th scope="col" class="col-state">{{ copy.ZONAS_UI.status }}</th>
+    {% if show_gas %}<th scope="col">{{ copy.ZONAS_UI.gas }}</th>{% endif %}
+    <th scope="col">{{ copy.SENSOR_UI.detector }}</th>
+    <th scope="col" class="col-reading">{{ copy.ZONAS_UI.reading }}</th>
+    <th scope="col" class="col-when">{{ copy.ZONAS_UI.updated }}</th>
+    <th scope="col" class="col-go"><span class="visually-hidden">{{ copy.ZONAS_UI.see }}</span></th>
+  </tr></thead>
+  <tbody>
+  {% for d in rows %}
+    <tr class="row-link st-{{ d.status_key }}" data-modal="/fragmentos/equipos/{{ d.sensor_id }}/ficha" data-modal-size="lg">
+      <td class="col-state">{{ status_badge(d.status_key) }}</td>
+      {% if show_gas %}<td>{{ d.gas_type }}</td>{% endif %}
+      <td><a href="/sensores/{{ d.sensor_id }}">{{ d.sensor_code }}</a></td>
+      <td class="col-reading">{{ d.now_txt }}{% if d.is_negative %} <span class="reading-flag" title="{{ copy.ZONAS_UI.negative_mark }}">{{ icon("wrench-adjustable", 14) }}<span class="visually-hidden">{{ copy.ZONAS_UI.negative_mark }}</span></span>{% endif %}</td>
+      <td class="col-when">{{ d.last_at or "—" }}</td>
+      <td class="col-go"><button type="button" class="btn btn-sm btn-light border" data-open-row aria-label="{{ copy.ZONAS_UI.see_aria.format(codigo=d.sensor_code) }}">{{ copy.ZONAS_UI.see }}</button></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6" class="text-body-secondary">{{ copy.EMPTY.tabla }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{%- endmacro %}
+
+{# Invitación a ver la misma pantalla con datos aumentados. Solo para quien tiene el permiso. #}
+{% macro augmented_offer(request, permissions) -%}
+{% if data_variant() != "aumentado" and variant_permission in (permissions or []) %}
+<form method="post" action="/modo-datos" class="aug-offer">
+  <input type="hidden" name="csrf_token" value="{{ request.cookies.get('csrf_token', '') }}">
+  <input type="hidden" name="volver" value="{{ request.url.path }}">
+  <button type="submit" name="variante" value="aumentado" class="btn btn-outline-primary">{{ copy.AUG_MODE.offer }}</button>
+  <p class="small text-body-secondary mb-0">{{ copy.AUG_MODE.offer_text }}</p>
+</form>
+{% endif %}
 {%- endmacro %}
 
 {% macro data_table(columns, rows, empty_text='', reading_cols=()) -%}
@@ -312,6 +364,7 @@
     <template data-icon="{{ k }}">{{ icon(k|status_icon, 14) }}</template>
     {% endfor %}
   </div>
+  <p class="mine3d__help small text-body-secondary mt-2 mb-2">{{ copy.MINE3D.help }} {{ copy.MINE3D.note }}</p>
   <div class="mine3d__fallback mine-list">
     <div class="mine-list__level">{{ copy.MINE_LEVELS.manto1 }}</div>
     {% for c in cards %}{{ zone_card(c) }}{% endfor %}

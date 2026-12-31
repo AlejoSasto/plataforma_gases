@@ -5,14 +5,19 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import func
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from app.modules.alerts.models import Alert
 from app.modules.sensors_ingestion.models import GasReading, Sensor, Site
 from app.modules.sensors_ingestion.query import data_bounds
 from app.shared import copy
-from app.shared.formatting import display_sensor_code, display_site_name, format_datetime_short
+from app.shared.formatting import (
+    display_sensor_code,
+    display_site_name,
+    format_datetime_short,
+    format_system_time,
+)
 from app.shared.gas_catalog import display_gas
 from app.shared.limits import limits_in_unit
 
@@ -204,6 +209,7 @@ def kpis(
         "pico": pico,
         "desde": d0.isoformat(),
         "hasta": d1.isoformat(),
+        "desde_label": format_datetime_short(max(d0, start_bound) if start_bound else d0),
         "hasta_label": format_datetime_short(min(d1, end_bound) if end_bound else d1),
     }
 
@@ -274,6 +280,7 @@ def serie(
         slot["min"] = float(min_val) if slot["min"] is None else min(slot["min"], float(min_val))
         slot["max"] = float(max_val) if slot["max"] is None else max(slot["max"], float(max_val))
 
+    marks = _alert_marks(db, ids, d0, d1, trunc, by_gas)
     gases = [
         {
             "raw": code,
@@ -281,6 +288,7 @@ def serie(
             "unidad": unit,
             "limites": limits_in_unit(db, code, unit),
             "puntos": _downsample(payload["puntos"]),
+            "avisos": marks.get((code, unit), []),
             "lecturas": payload["lecturas"],
             "min": payload["min"],
             "max": payload["max"],
@@ -288,6 +296,85 @@ def serie(
         for (code, unit), payload in sorted(by_gas.items(), key=lambda item: item[0])
     ]
     return {"empty": not gases, "gases": gases, "agrupado": agrupado}
+
+
+def _alert_marks(
+    db: Session,
+    ids: list[int],
+    d0: datetime,
+    d1: datetime,
+    trunc: str,
+    by_gas: dict[tuple[str, str], dict[str, Any]],
+) -> dict[tuple[str, str], list[list[Any]]]:
+    """Avisos del periodo sobre la línea de su gas: [momento, valor, nivel, cuántos]."""
+    bucket = func.date_trunc(trunc, Alert.created_at)
+    rows = (
+        db.query(Sensor.gas_type, Sensor.unit, bucket, Alert.level, func.count(Alert.id))
+        .join(Alert, Alert.sensor_id == Sensor.id)
+        .filter(Sensor.id.in_(ids), Alert.created_at >= d0, Alert.created_at <= d1)
+        .group_by(Sensor.gas_type, Sensor.unit, bucket, Alert.level)
+        .order_by(bucket)
+        .all()
+    )
+    values = {key: dict(payload["puntos"]) for key, payload in by_gas.items()}
+    out: dict[tuple[str, str], list[list[Any]]] = {}
+    for gas_type, unit, ts, level, count in rows:
+        key = (str(gas_type), unit or "")
+        moment = _iso_utc(ts)
+        value = values.get(key, {}).get(moment)
+        if value is not None:
+            out.setdefault(key, []).append([moment, value, copy.status_key(level), int(count)])
+    return out
+
+
+ALERT_LIST_LIMIT = 200
+
+
+def avisos_lista(
+    db: Session,
+    user,
+    *,
+    desde: str | None = None,
+    hasta: str | None = None,
+    hours: int | None = None,
+    site_id: int | None = None,
+    gas: str | None = None,
+) -> dict[str, Any]:
+    """Avisos ocurridos en el periodo, abiertos o cerrados: primero los más graves."""
+    ids = _filter_ids(db, _sensor_ids(db, user), site_id=site_id)
+    d0, d1, _mode = resolve_range(db, ids, desde=desde, hasta=hasta, hours=hours)
+    if d0 is None or d1 is None or not ids:
+        return {"items": [], "total": 0}
+    q = (
+        db.query(Alert, Sensor)
+        .join(Sensor, Sensor.id == Alert.sensor_id)
+        .filter(Sensor.id.in_(ids), Alert.created_at >= d0, Alert.created_at <= d1)
+    )
+    codes = parse_gas_filter(gas)
+    if codes:
+        q = q.filter(Sensor.gas_type.in_(codes))
+    rank = case((Alert.level == "evacuar", 0), (Alert.level == "actuar", 1), else_=2)
+    items = []
+    for alert, sensor in q.order_by(rank, Alert.created_at.desc()).limit(ALERT_LIST_LIMIT):
+        duration = "—"
+        if alert.resolved_at and alert.resolved_at > alert.created_at:
+            minutes = max(1, round((alert.resolved_at - alert.created_at).total_seconds() / 60))
+            duration = copy.CONFIABILIDAD_UI["unit_min"].format(n=copy.number_es(minutes))
+        elif alert.resolved_at:
+            duration = copy.TABLERO_UI["one_reading"]
+        wall = alert.origin in copy.WALL_CLOCK_ORIGINS
+        items.append(
+            {
+                "id": alert.id,
+                "status_key": copy.status_key(alert.level),
+                "gas": display_gas(sensor.gas_type),
+                "sensor_code": display_sensor_code(sensor.code),
+                "when": format_datetime_short(alert.created_at) if wall else format_system_time(alert.created_at),
+                "duration": duration,
+                "state": copy.ALERT_STATE.get(alert.status, alert.status),
+            }
+        )
+    return {"items": items, "total": q.count()}
 
 
 def _iso_utc(value: datetime) -> str:
@@ -530,7 +617,7 @@ def ranking(
             for sid, code, n in alert_rows
             if n
         ]
-        return {"empty": not items, "items": items}
+        return {"empty": not items, "items": items, "cuenta": "avisos"}
 
     read_rows = (
         db.query(Sensor.id, Sensor.code, func.count(GasReading.id))
@@ -550,4 +637,4 @@ def ranking(
         for sid, code, n in read_rows
         if n
     ]
-    return {"empty": not items, "items": items}
+    return {"empty": not items, "items": items, "cuenta": "lecturas"}

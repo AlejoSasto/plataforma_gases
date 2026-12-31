@@ -28,7 +28,7 @@ def historic_presented_as_open(origin: str, status: str) -> bool:
 
 
 def should_email(origin: str) -> bool:
-    return origin != "historico"
+    return origin not in {"historico", "aumentado"}
 
 
 def lineage_complete(row: dict[str, Any]) -> bool:

@@ -5,7 +5,8 @@ alwaysApply: false
 ---
 # Gráficos
 
-- ECharts 5 local (`static/vendor/echarts.min.js`), renderizador SVG, sin animación de entrada.
+- ECharts 5 local (`static/vendor/echarts.min.js`), renderizador SVG. Entrada breve (700 ms) salvo con movimiento reducido.
+- Todo gráfico lleva título, nombre en ambos ejes, límites rotulados y acercamiento (barra inferior o Ctrl + rueda).
 - Una función por tipo en `app/static/js/charts.js` (`chartNowNext`, `chartMonthly`, `chartLab`, `sparkline`). Ningún template configura ECharts a mano: usa el macro `chart(kind, url)`.
 - Colores siempre desde variables CSS (`--chart-measured`, `--chart-expected`, `--chart-band`, `--chart-grid`, `--st-*`), para que el modo sala funcione solo.
 - "Ahora y lo que viene": medido sólido antracita, esperado punteado azul, banda q10–q90, línea vertical "Ahora", límites horizontales del color de su estado con etiqueta directa ("Actuar ya 1,0 %"). Leyenda debajo, en frases.

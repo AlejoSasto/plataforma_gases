@@ -449,7 +449,7 @@ a.card, a.card:hover { text-decoration: none; }
 .row-flex { display: flex; gap: var(--sp-4); flex-wrap: wrap; align-items: center; }
 .metric-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
   gap: var(--sp-4);
   align-items: stretch;
 }
@@ -663,3 +663,37 @@ body.sala .sala-layout { color: var(--text); }
 
 /* Vista previa de informes */
 .report-frame { width: 100%; height: min(70vh, 640px); border: 1px solid var(--border); border-radius: var(--r-panel); background: var(--surface-2); }
+
+/* Gráficos con título propio */
+.chart-figure { margin: 0; min-width: 0; }
+.chart-figure__head { display: grid; gap: 2px; margin-bottom: var(--sp-2); }
+.chart-figure__title { font-size: var(--fs-body); font-weight: 600; color: var(--text); }
+.chart-figure__sub { font-size: var(--fs-small); color: var(--text-2); }
+.chart-figure .chart { height: 360px; }
+
+/* Filas que abren su detalle */
+.row-link { cursor: pointer; }
+.row-link:focus-within > td { background: var(--surface-2); }
+.table-vigia > thead th.col-reading { font-family: var(--font-ui); font-weight: 500; }
+.table-detectors { table-layout: fixed; min-width: 46rem; }
+.table-detectors .col-state { width: 8rem; }
+.table-detectors td:nth-last-child(4) { white-space: nowrap; }
+.table-detectors .col-reading { width: 8.5rem; }
+.table-detectors .col-when { width: 10.5rem; padding-left: var(--sp-5); white-space: nowrap; }
+.table-detectors .col-go { width: 7.25rem; text-align: right; }
+.reading-flag { color: var(--text-3); }
+.aug-offer { display: grid; justify-items: center; gap: var(--sp-2); margin: var(--sp-4) 0; text-align: center; }
+.mine3d__stage.is-over { cursor: pointer; }
+.mine3d-wrap:not(:has(.mine3d.is-live)) .mine3d__help { display: none; }
+.table-scroll { max-height: 30rem; overflow: auto; }
+.table-scroll thead th { position: sticky; top: 0; z-index: 1; }
+.col > .metric-card { height: 100%; }
+.mine3d__label .mine3d__icon { color: var(--st-solid, currentColor); }
+.mine3d__label.st-evacuar .mine3d__icon { color: inherit; }
+@media (max-width: 575.98px) {
+  .table-detectors { min-width: 0; }
+  .table-detectors .col-when, .table-detectors .col-go { display: none; }
+  .table-detectors .col-state { width: 7rem; }
+  .table-detectors .col-reading { width: 6rem; }
+  .table-detectors td:nth-last-child(4) { white-space: normal; overflow-wrap: anywhere; }
+}

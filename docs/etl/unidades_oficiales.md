@@ -23,3 +23,17 @@ y `--variant aumentado`. Los avisos existentes se conservan y solo se agregan lo
 
 Los episodios comparan cada lectura con el límite, también en los límites que la
 norma define como promedio de 8 horas o de 15 minutos. Es un criterio preventivo.
+
+## Avisos del modo aumentado
+
+Después de los pasos anteriores, este comando llena Hoy, Avisos, Resumen y
+«Qué tan bien avisa Vigía» en el modo aumentado. No toca los datos reales ni notifica:
+
+```bash
+python scripts/build_augmented_alerts.py --confirm
+python scripts/build_augmented_alerts.py --confirm --delete   # lo deshace
+```
+
+Los avisos anticipados salen del método de tendencia (ETS de Holt), ajustado solo con
+lecturas reales anteriores a octubre de 2025. Los aciertos, omisiones y avisos
+innecesarios se guardan todos: miden el ejercicio con datos aumentados, no la mina real.

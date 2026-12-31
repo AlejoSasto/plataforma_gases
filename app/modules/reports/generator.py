@@ -90,7 +90,7 @@ def _local(value: Any, origin: str | None = None) -> Any:
     """
     if not isinstance(value, datetime):
         return value
-    if origin != "historico":
+    if origin not in copy.WALL_CLOCK_ORIGINS:
         value = to_bogota(value)
     return value.replace(tzinfo=None)
 

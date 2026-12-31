@@ -1,10 +1,11 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header, metric_big, empty_state, icon, button %}
+{% from "components/macros.html" import page_header, metric_big, empty_state, icon, button, augmented_offer, chart %}
 {% block page_title %}{{ copy.NAV.confiabilidad }}{% endblock %}
 {% block content %}
 {{ page_header(copy.NAV.confiabilidad, purpose=copy.PAGE_PURPOSE.confiabilidad, help_slug="confiabilidad") }}
 {% if not snap.has_data %}
   {{ empty_state("shield-check", copy.EMPTY.confiabilidad_title, snap.recall_phrase) }}
+  {{ augmented_offer(request, permissions) }}
 {% else %}
 <section class="card card-vigia border-0 shadow-sm mb-4" aria-label="{{ copy.CONFIABILIDAD_UI.pictogram_label }}">
   <div class="card-body">
@@ -16,21 +17,33 @@
     </div>
   </div>
 </section>
-<div class="row g-4">
-  <div class="col-12 col-md-4">
+<div class="row g-4 mb-4">
+  <div class="col-12 col-sm-6 col-xl-3">
     {{ metric_big(snap.timely, copy.CONFIABILIDAD_UI.timely, snap.recall_phrase) }}
     {{ button("i", "link", size="sm", attrs={"type": "button", "data-modal": "/fragmentos/metricas/recall", "aria-label": copy.MODAL_UI.metric_help_btn}) }}
   </div>
-  <div class="col-12 col-md-4">
+  <div class="col-12 col-sm-6 col-xl-3">
     {{ metric_big(copy.CONFIABILIDAD_UI.unit_min.format(n=snap.lead_avg) if snap.lead_avg is not none else "—", copy.CONFIABILIDAD_UI.lead, snap.lead_phrase) }}
     {{ button("i", "link", size="sm", attrs={"type": "button", "data-modal": "/fragmentos/metricas/lead", "aria-label": copy.MODAL_UI.metric_help_btn}) }}
   </div>
-  <div class="col-12 col-md-4">
+  <div class="col-12 col-sm-6 col-xl-3">
     {{ metric_big(snap.missed, copy.CONFIABILIDAD_UI.missed, copy.CONFIABILIDAD_UI.missed_help) }}
   </div>
+  <div class="col-12 col-sm-6 col-xl-3">
+    {{ metric_big(snap.unnecessary, copy.CONFIABILIDAD_UI.unnecessary, copy.CONFIABILIDAD_UI.unnecessary_help) }}
+  </div>
 </div>
+<section class="card card-vigia border-0 shadow-sm">
+  <div class="card-body">
+    {{ chart("reliability", data_json={"items": [
+      {"label": copy.CONFIABILIDAD_UI.timely, "value": snap.timely},
+      {"label": copy.CONFIABILIDAD_UI.missed, "value": snap.missed},
+      {"label": copy.CONFIABILIDAD_UI.unnecessary, "value": snap.unnecessary},
+    ], "axis": copy.CHART_UI.axis_cases}, title=copy.CONFIABILIDAD_UI.chart_title, sub=copy.CONFIABILIDAD_UI.chart_help) }}
+  </div>
+</section>
 <p class="text-body-secondary mt-4 mb-0">{{ g0.note }}</p>
-<p class="text-body-secondary">{{ copy.CONFIABILIDAD_UI.sample.format(n=snap.total) }}</p>
+<p class="text-body-secondary">{{ (copy.CONFIABILIDAD_UI.sample_aug if data_variant() == "aumentado" else copy.CONFIABILIDAD_UI.sample).format(n=snap.total, periodo=snap.period_label) }}</p>
 <p class="support-note text-body-secondary mt-3 mb-0">{{ copy.SUPPORT_NOTE }}</p>
 {% endif %}
 {% endblock %}

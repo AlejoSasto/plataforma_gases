@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header, metric_big, button, reading_dates_block %}
+{% from "components/macros.html" import page_header, metric_big, button, reading_dates_block, augmented_offer %}
 {% block page_title %}{{ copy.NAV.resumen }}{% endblock %}
 {% block content %}
 {% set actions %}
@@ -13,6 +13,9 @@
   <a class="btn btn-outline-primary{% if days == 90 %} active{% endif %}" href="/resumen?days=90" {% if days == 90 %}aria-current="true"{% endif %}>{{ copy.ACTIONS.days_90 }}</a>
 </div>
 
+{% if kpis.anchored %}<p class="text-body-secondary mb-3">{{ copy.RESUMEN_UI.anchored.format(periodo=kpis.period_label) }}</p>{% endif %}
+{% if not kpis.total %}{{ augmented_offer(request, permissions) }}{% endif %}
+
 {% if last_dates %}
 <section class="card card-vigia border-0 shadow-sm mb-4">
   <div class="card-body">
@@ -24,18 +27,23 @@
 
 <div class="metric-grid">
   {{ metric_big(kpis.total, copy.RESUMEN_UI.kpi_alerts, copy.RESUMEN_UI.kpi_days.format(n=days)) }}
-  {{ metric_big(kpis.by_level.get('CRITICO', kpis.by_level.get('evacuar', 0)), copy.RESUMEN_UI.kpi_evacuar, copy.RESUMEN_UI.kpi_evacuar_help) }}
+  {{ metric_big(kpis.by_level.get('evacuar', 0), copy.RESUMEN_UI.kpi_evacuar, copy.TABLERO_UI.evacuar_help) }}
+  {% if kpis.avg_resolution_hours is none and kpis.avg_duration_minutes is not none %}
+  {{ metric_big(copy.number_es(kpis.avg_duration_minutes, 1) ~ " min", copy.RESUMEN_UI.kpi_duration, copy.RESUMEN_UI.kpi_duration_help) }}
+  {% else %}
   <div class="metric-grid__cell">
     {{ metric_big(kpis.avg_resolution_hours if kpis.avg_resolution_hours is not none else "—", copy.RESUMEN_UI.kpi_close, copy.RESUMEN_UI.kpi_close_help) }}
     {{ button("i", "link", size="sm", attrs={"type": "button", "data-modal": "/fragmentos/metricas/close_time", "aria-label": copy.MODAL_UI.metric_help_btn}) }}
   </div>
-  {{ metric_big(kpis.top_site.name if kpis.top_site else copy.RESUMEN_UI.no_data, copy.RESUMEN_UI.kpi_top, (kpis.top_site.count|string) if kpis.top_site else "") }}
+  {% endif %}
+  {{ metric_big(kpis.top_site.name if kpis.top_site else copy.RESUMEN_UI.no_data, copy.RESUMEN_UI.kpi_top, copy.RESUMEN_UI.kpi_top_count.format(n=kpis.top_site.count) if kpis.top_site else "") }}
 </div>
 
 {% if kpis.ranking %}
 <section class="card card-vigia border-0 shadow-sm mt-4">
   <div class="card-body">
-    <h2 class="h5 font-display mb-3">{{ copy.RESUMEN_UI.ranking }}</h2>
+    <h2 class="h5 font-display mb-1">{{ copy.RESUMEN_UI.ranking }}</h2>
+    <p class="small text-body-secondary mb-2">{{ copy.RESUMEN_UI.ranking_help }}</p>
     <div class="chart chart--sm" data-chart="resumen-ranking" data-kind="conteo" role="img" aria-label="{{ copy.RESUMEN_UI.ranking }}"></div>
     <script type="application/json" id="resumen-ranking-data">{{ {"items": kpis.ranking} | tojson }}</script>
   </div>
@@ -45,7 +53,8 @@
 {% if kpis.trend %}
 <section class="card card-vigia border-0 shadow-sm mt-4">
   <div class="card-body">
-    <h2 class="h5 font-display mb-3">{{ copy.RESUMEN_UI.trend }}</h2>
+    <h2 class="h5 font-display mb-1">{{ copy.RESUMEN_UI.trend }}</h2>
+    <p class="small text-body-secondary mb-2">{{ copy.RESUMEN_UI.trend_help }}</p>
     <div class="chart chart--sm" data-chart="resumen-trend" data-kind="conteo" role="img" aria-label="{{ copy.RESUMEN_UI.trend }}"></div>
     <script type="application/json" id="resumen-trend-data">{{ {"points": kpis.trend} | tojson }}</script>
   </div>
@@ -53,5 +62,5 @@
 {% endif %}
 {% endblock %}
 {% block scripts %}
-<script src="/static/js/pages/resumen.js"></script>
+<script src="/static/js/pages/resumen.js?v=dinamico1"></script>
 {% endblock %}

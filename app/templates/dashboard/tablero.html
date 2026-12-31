@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import page_header, metric_big, empty_state %}
+{% from "components/macros.html" import page_header, metric_big, empty_state, status_badge %}
 {% block page_title %}{{ copy.NAV.tablero }}{% endblock %}
 {% block content %}
 {{ page_header(copy.NAV.tablero, purpose=copy.PAGE_PURPOSE.tablero, help_slug="tablero") }}
@@ -61,38 +61,74 @@
   {{ empty_state("clock-history", copy.EMPTY.historial_title, copy.EMPTY.historial_text, "/tablero", copy.TABLERO_UI.see_ultimos) }}
 {% else %}
 {% if kpis.hasta_label %}
-<p class="text-body-secondary mb-3">{{ copy.FRESHNESS.historical_short.format(fecha=kpis.hasta_label) }}</p>
+<p class="text-body-secondary mb-3">{{ copy.TABLERO_UI.range.format(desde=kpis.desde_label, hasta=kpis.hasta_label) }}</p>
 {% endif %}
 <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-3 mb-4">
-  <div class="col min-w-0">{{ metric_big(kpis.lecturas, copy.TABLERO_UI.lecturas, "") }}</div>
-  <div class="col min-w-0">{{ metric_big(kpis.avisos, copy.TABLERO_UI.avisos, "") }}</div>
+  <div class="col min-w-0">{{ metric_big(copy.number_es(kpis.lecturas), copy.TABLERO_UI.lecturas, "") }}</div>
+  <div class="col min-w-0">{{ metric_big(copy.number_es(kpis.avisos), copy.TABLERO_UI.avisos, copy.TABLERO_UI.avisos_help) }}</div>
   <div class="col min-w-0">
     {% set pico = kpis.pico %}
     {{ metric_big((copy.number_es(pico.valor) ~ ' ' ~ (pico.unidad or '')) if pico and pico.valor is not none else '—', copy.TABLERO_UI.pico, (pico.gas if pico else '')) }}
   </div>
-  <div class="col min-w-0">{{ metric_big(kpis.avisos_por_nivel.get('evacuar', 0), copy.RESUMEN_UI.kpi_evacuar, "") }}</div>
+  <div class="col min-w-0">{{ metric_big(copy.number_es(kpis.avisos_por_nivel.get('evacuar', 0)), copy.RESUMEN_UI.kpi_evacuar, copy.TABLERO_UI.evacuar_help) }}</div>
 </div>
 <div class="row g-3 mb-4">
-  <div class="col-lg-8 min-w-0">
-    <h2 class="h5 font-display mb-2">{{ copy.TABLERO_UI.chart_serie }}</h2>
+  <div class="col-12 min-w-0">
+    <h2 class="h5 font-display mb-1">{{ copy.TABLERO_UI.chart_serie }}</h2>
+    <p class="small text-body-secondary mb-2">{{ copy.TABLERO_UI.serie_help }}</p>
     <div class="chart card card-vigia border-0 shadow-sm" data-chart="tablero-serie" data-tablero-api="serie" role="img" aria-label="{{ copy.TABLERO_UI.chart_serie }}"></div>
   </div>
-  <div class="col-lg-4 min-w-0">
-    <h2 class="h5 font-display mb-2">{{ copy.TABLERO_UI.chart_avisos }}</h2>
+  <div class="col-12 min-w-0">
+    <h2 class="h5 font-display mb-1">{{ copy.TABLERO_UI.chart_avisos }}</h2>
+    <p class="small text-body-secondary mb-2">{{ copy.RESUMEN_UI.trend_help }}</p>
     <div class="chart card card-vigia border-0 shadow-sm" data-chart="tablero-avisos" data-tablero-api="avisos-por-dia" data-kind="conteo" role="img" aria-label="{{ copy.TABLERO_UI.chart_avisos }}"></div>
   </div>
 </div>
 <div class="row g-3 mb-4">
-  <div class="col-lg-8 min-w-0">
+  <div class="col-xl-7 min-w-0">
     <h2 class="h5 font-display mb-2">{{ copy.TABLERO_UI.chart_calor }}</h2>
     <p class="small text-body-secondary mb-2">{{ copy.TABLERO_UI.calor_help }}</p>
     <div class="chart card card-vigia border-0 shadow-sm" data-chart="tablero-calor" data-tablero-api="calor" role="img" aria-label="{{ copy.TABLERO_UI.chart_calor }}"></div>
   </div>
-  <div class="col-lg-4 min-w-0">
-    <h2 class="h5 font-display mb-2">{{ copy.TABLERO_UI.chart_ranking }}</h2>
+  <div class="col-xl-5 min-w-0">
+    <h2 class="h5 font-display mb-2">{{ copy.TABLERO_UI.chart_ranking if kpis.avisos else copy.TABLERO_UI.chart_ranking_readings }}</h2>
     <div class="chart card card-vigia border-0 shadow-sm" data-chart="tablero-ranking" data-tablero-api="ranking" data-kind="conteo" role="img" aria-label="{{ copy.TABLERO_UI.chart_ranking }}"></div>
   </div>
 </div>
+<section class="card card-vigia border-0 shadow-sm">
+  <div class="card-body">
+    <h2 class="h5 font-display mb-1">{{ copy.TABLERO_UI.list_title }}</h2>
+    {% if avisos["items"] %}
+    <p class="small text-body-secondary mb-3">{{ copy.TABLERO_UI.list_help }}{% if avisos.total > avisos["items"]|length %} {{ copy.TABLERO_UI.list_part.format(n=avisos["items"]|length, total=copy.number_es(avisos.total)) }}{% endif %}</p>
+    <div class="table-responsive table-scroll" tabindex="0" role="region" aria-label="{{ copy.TABLERO_UI.list_title }}">
+      <table class="table table-hover align-middle table-vigia">
+        <thead><tr>
+          <th scope="col">{{ copy.ACTIONS.level }}</th>
+          <th scope="col">{{ copy.TABLERO_UI.col_when }}</th>
+          <th scope="col">{{ copy.ZONAS_UI.gas }}</th>
+          <th scope="col">{{ copy.SENSOR_UI.detector }}</th>
+          <th scope="col">{{ copy.TABLERO_UI.col_duration }}</th>
+          <th scope="col">{{ copy.TABLERO_UI.col_state }}</th>
+        </tr></thead>
+        <tbody>
+        {% for a in avisos["items"] %}
+          <tr class="row-link" data-modal="/fragmentos/avisos/{{ a.id }}/rapido" data-modal-size="lg">
+            <td>{{ status_badge(a.status_key) }}</td>
+            <td><a href="/avisos/{{ a.id }}">{{ a.when }}</a></td>
+            <td>{{ a.gas }}</td>
+            <td>{{ a.sensor_code }}</td>
+            <td>{{ a.duration }}</td>
+            <td>{{ a.state }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="text-body-secondary mb-0">{{ copy.TABLERO_UI.list_none }}</p>
+    {% endif %}
+  </div>
+</section>
 {% endif %}
 {% endblock %}
 {% block scripts %}

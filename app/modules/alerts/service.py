@@ -301,6 +301,7 @@ def alert_to_dict(db: Session, alert: Alert) -> dict[str, Any]:
     now_value = None
     expected_value = None
     limit_value = None
+    limit_direction = None
     unit = None
     horizon_min = None
     measured_at = None
@@ -325,16 +326,11 @@ def alert_to_dict(db: Session, alert: Alert) -> dict[str, Any]:
             measured_at = reading.tiempo_inicio
             loaded_at = reading.created_at
         try:
-            from app.modules.catalog import repository as catalog_repo
+            from app.shared.limits import limit_for_reading
 
-            rows = catalog_repo.thresholds_for_gas(db, sensor.gas_type)
-            level_key = (alert.level or "").lower()
-            for row in rows:
-                if (row.level or "").lower() in {level_key, level_key.replace(" ", "_")}:
-                    limit_value = row.value
-                    break
-            if limit_value is None and rows:
-                limit_value = rows[0].value
+            limit = limit_for_reading(db, sensor.gas_type, unit or sensor.unit, alert.level, now_value)
+            if limit is not None:
+                limit_value, limit_direction = limit["value"], limit["direction"]
         except Exception:
             limit_value = None
         if alert.forecast_id:
@@ -383,6 +379,7 @@ def alert_to_dict(db: Session, alert: Alert) -> dict[str, Any]:
         "now_value": now_value,
         "expected_value": expected_value,
         "limit_value": limit_value,
+        "limit_direction": limit_direction,
         "unit": unit,
         "horizon_min": horizon_min,
         "measured_at": measured_at,

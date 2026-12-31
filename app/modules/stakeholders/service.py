@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -14,6 +14,7 @@ from app.modules.stakeholders.models import (
     StakeholderUser,
 )
 from app.modules.stakeholders.notifier import notify_alert_recipients
+from app.shared.copy import WALL_CLOCK_ORIGINS
 from app.shared.exceptions import NotFoundError, ValidationError
 
 LEVEL_RANK = {
@@ -159,7 +160,7 @@ def get_recipients_for_alert(db: Session, alert: Alert) -> list[Stakeholder]:
 
 def dispatch_alert_notifications(db: Session, alert: Alert) -> int:
     origin = getattr(alert, "origin", "en_vivo") or "en_vivo"
-    if origin == "historico":
+    if origin in WALL_CLOCK_ORIGINS:
         return 0
     from app.core.data_variant import is_augmented
 
@@ -175,7 +176,7 @@ def stakeholder_ids_for_user(db: Session, user_id: int) -> list[int]:
     return [link.stakeholder_id for link in links]
 
 
-def alert_ids_visible_to_user(db: Session, user_id: int) -> Optional[set[int]]:
+def alert_ids_visible_to_user(db: Session, user_id: int) -> set[int] | None:
     """
     None = sin restricción.
     set = solo esas alertas (rol interesado vinculado a stakeholder).

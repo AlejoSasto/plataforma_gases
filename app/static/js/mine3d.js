@@ -1,16 +1,22 @@
-/* Corte 3D de la mina (Plan 27.5). Módulo ES.
+/* Corte 3D de la mina (Plan 27.5; mina en movimiento, 36.0.6). Módulo ES.
    Three.js se importa solo si hay pantalla de tableta o mayor, WebGL y movimiento
    permitido; si no, queda la lista de zonas que ya trae el HTML. */
 
 const THREE_URL = "/static/vendor/three/0.187.0/three.module.min.js";
 const POLL_MS = 30000;
-const SWAY = (20 * Math.PI) / 180;
-const SWAY_PERIOD = 90;
-const ELEVATION = (32 * Math.PI) / 180;
-const W = 12;
-const D = 3;
-const H = 1.4;
-const ALERT_KEYS = new Set(["actuar", "evacuar"]);
+const W = 12; // ancho del corte
+const D = 3; // fondo
+const STEP = 1.75; // de un nivel al siguiente
+const GALLERY = 1.05; // alto de la galería
+const SHAFT_X = -W / 2 + 0.95;
+const HOME = { az: 0.38, el: 0.3 };
+const MAX_AZ = 1.15;
+const MIN_EL = 0.05;
+const MAX_EL = 1.1;
+const SWAY = 0.22;
+const SWAY_PERIOD = 28;
+/* Cuánta nube y qué tan rápido late cada estado. */
+const GAS_POWER = { sin_datos: 0, normal: 0.05, vigilar: 0.4, actuar: 0.7, evacuar: 1 };
 const STATUS_VARS = {
   normal: "--st-normal",
   vigilar: "--st-vigilar",
@@ -18,6 +24,16 @@ const STATUS_VARS = {
   evacuar: "--st-evacuar",
   sin_datos: "--st-sindatos",
 };
+
+function clamp(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+/* Azar repetible: la mina se ve igual en cada visita. */
+function pseudo(n) {
+  const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+  return x - Math.floor(x);
+}
 
 let threePromise = null;
 
@@ -93,23 +109,21 @@ class MineScene {
     this.openLabel = container.getAttribute("data-open-label") || "{zona}";
     this.stage = container.querySelector(".mine3d__stage");
     this.labelLayer = container.querySelector(".mine3d__labels");
-    this.pins = new Map();
-    this.arrows = [];
-    this.focus = null;
-    this.autoAz = 0;
-    this.manualAz = 0;
+    this.stations = new Map();
+    this.movers = [];
+    /* Cámara en órbita: az gira, el inclina, dist acerca. Los valores «to» son el destino. */
+    this.view = { az: HOME.az, el: HOME.el, zoom: 1 };
+    this.to = { az: HOME.az, el: HOME.el, zoom: 1 };
+    this.sway = true;
     this.phase = 0;
-    this.zoom = 1;
-    this.userZoom = 1;
-    this.spin = false;
-    this.target = new THREE.Vector3();
-    this.baseTarget = new THREE.Vector3();
+    this.time = 0;
+    this.hover = null;
     this.running = false;
     this.visible = true;
     this.raf = 0;
     this.last = 0;
     this.dragging = null;
-    this.zoneIds = "";
+    this.stationIds = "";
     this.readColor = makeColorReader(THREE, container);
   }
 
@@ -118,6 +132,8 @@ class MineScene {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setClearColor(0x000000, 0);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     const canvas = this.renderer.domElement;
     canvas.setAttribute("aria-hidden", "true");
     canvas.setAttribute("role", "presentation");
@@ -128,13 +144,19 @@ class MineScene {
     });
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
-    this.scene.add(new THREE.AmbientLight(0xffffff, 1.1));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-    sun.position.set(-6, 10, 8);
+    this.camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a9a92, 2.4));
+    const sun = new THREE.DirectionalLight(0xffffff, 2.8);
+    sun.position.set(-7, 12, 11);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 8, bottom: -10, near: 1, far: 40 });
+    sun.shadow.bias = -0.0008;
+    sun.shadow.normalBias = 0.03;
     this.scene.add(sun);
     this.world = new THREE.Group();
     this.scene.add(this.world);
+    this.raycaster = new THREE.Raycaster();
 
     this.el.classList.add("is-live");
     this.build(data);
@@ -146,159 +168,320 @@ class MineScene {
   }
 
   /* ---------- Construcción ---------- */
+  material(color, extra) {
+    return new this.THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.9, metalness: 0 }, extra || {}));
+  }
+
+  mesh(geometry, material, x, y, z, parent) {
+    const mesh = new this.THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    (parent || this.world).add(mesh);
+    return mesh;
+  }
+
   build(data) {
     const THREE = this.THREE;
     const color = this.readColor;
     this.clearWorld();
+    this.data = data;
     const levels = (data.levels || []).slice().sort((a, b) => a.depth - b.depth);
     this.levelIndex = new Map(levels.map((lv, i) => [lv.key, i]));
-    const n = Math.max(levels.length, 1);
-    const surfaceTone = color(["--mine-surface", "--chart-neutral-4", "--border-strong"]);
-    const rockTop = color(["--mine-rock-1", "--c-liquen", "--text-2"]);
-    const rockDeep = color(["--mine-rock-2", "--c-roca", "--text"]);
-    const vegetation = color(["--mine-vegetation", "--chart-neutral-4", "--border-strong"]);
-    const galleryTone = color(["--c-musgo", "--accent", "--chart-neutral-4"]);
-    this.accent = color(["--accent"]);
+    this.depth = Math.max(levels.length - 1, 1);
+    const tone = {
+      grass: color(["--mine-vegetation", "--c-bosque"]),
+      rockTop: color(["--mine-rock-1", "--c-frailejon"]),
+      rockDeep: color(["--mine-rock-2", "--c-liquen"]),
+      dark: color(["--c-roca"]),
+      wood: color(["--data-4"]),
+      steel: color(["--chart-neutral-4"]),
+      light: color(["--st-vigilar"]),
+      air: color(["--chart-neutral-2"]),
+      accent: color(["--accent"]),
+    };
+    this.tone = tone;
 
-    levels.forEach((lv, i) => {
-      const t = n > 1 ? (i === 0 ? 0 : (i - 1) / Math.max(n - 2, 1)) : 0;
-      const tone = i === 0 ? surfaceTone : rockTop.clone().lerp(rockDeep, t);
-      const side = new THREE.MeshStandardMaterial({ color: tone, roughness: 0.9, metalness: 0 });
-      const cut = new THREE.MeshStandardMaterial({ color: tone.clone().multiplyScalar(0.82), roughness: 0.95, metalness: 0 });
-      const box = new THREE.Mesh(new THREE.BoxGeometry(W, H - 0.06, D), [side, side, side, side, cut, side]);
-      box.position.set(0, -i * H, 0);
-      this.world.add(box);
-    });
-    const grass = new THREE.Mesh(
-      new THREE.BoxGeometry(W, 0.14, D),
-      new THREE.MeshStandardMaterial({ color: vegetation, roughness: 0.85 })
-    );
-    grass.position.set(0, H / 2 + 0.04, 0);
-    this.world.add(grass);
-    this.addContourLines(color(["--c-bosque", "--accent"]));
+    this.buildGround(tone);
+    for (let i = 1; i <= this.depth; i += 1) this.buildGallery(i, tone);
+    this.buildShaft(tone);
+    this.buildFan(tone);
+    this.buildSurface(tone);
+    this.placeStations(data);
 
-    (data.zones || []).forEach((zone) => {
-      const pos = this.zonePosition(zone);
-      const key = STATUS_VARS[zone.status] ? zone.status : "sin_datos";
-      const pin = this.makePinMesh(key);
-      pin.position.copy(pos);
-      const haloMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
-      const halo = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.4, 40), haloMat);
-      halo.position.copy(pos).add(new THREE.Vector3(0, 0, 0.07));
-      this.world.add(pin, halo);
-      const label = this.mode === "deco" ? null : this.makeLabel(zone);
-      this.pins.set(String(zone.id), { zone, pin, halo, label, pos, shape: key });
-    });
-
-    const tubeMat = new THREE.MeshStandardMaterial({
-      color: galleryTone,
-      roughness: 0.55,
-      metalness: 0.05,
-      transparent: true,
-      opacity: 0.92,
-    });
-    const arrowGeo = new THREE.ConeGeometry(0.09, 0.24, 12);
-    const arrowMat = new THREE.MeshBasicMaterial({ color: this.accent });
-    const galleries = data.galleries && data.galleries.length ? data.galleries : this.decoGalleries(levels);
-    galleries.forEach((g, i) => {
-      const a = g.fromPos || (this.pins.get(String(g.from)) || {}).pos;
-      const b = g.toPos || (this.pins.get(String(g.to)) || {}).pos;
-      if (!a || !b) return;
-      const mid = a.clone().lerp(b, 0.5);
-      mid.y += Math.abs(a.y - b.y) < 0.01 ? 0.28 : 0;
-      mid.z += 0.04;
-      const curve = new THREE.CatmullRomCurve3([a.clone(), mid, b.clone()]);
-      this.world.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.07, 8, false), tubeMat));
-      const arrow = new THREE.Mesh(arrowGeo, arrowMat);
-      this.world.add(arrow);
-      this.arrows.push({ arrow, curve, t: (i * 0.37) % 1 });
-    });
-
-    const centerY = (-(n - 1) * H) / 2;
-    this.baseTarget.set(0, centerY, 0);
-    this.target.copy(this.baseTarget);
-    this.viewH = n * H + D * Math.sin(ELEVATION) + 1.4;
-    this.viewW = W + 1.6;
-    this.zoneIds = Array.from(this.pins.keys()).sort().join(",");
+    this.center = new THREE.Vector3(0, -this.depth * STEP * 0.5 + 0.55, 0);
+    /* De fondo en el ingreso: arriba, para no pasar por detrás del texto. */
+    if (this.mode === "deco") this.center.y -= 1.6;
+    this.stationIds = this.idsOf(data);
     this.applyStatus(data);
   }
 
-  zonePosition(zone) {
-    const i = this.levelIndex.has(zone.level) ? this.levelIndex.get(zone.level) : 1;
-    const x = -W / 2 + 0.9 + Math.min(Math.max(Number(zone.x) || 0.5, 0), 1) * (W - 1.8);
-    return new this.THREE.Vector3(x, -i * H, D / 2 + 0.06);
-  }
-
-  addContourLines(lineColor) {
+  /* Terreno en capas; la cara del frente queda abierta para ver las galerías. */
+  buildGround(tone) {
     const THREE = this.THREE;
-    const mat = new THREE.LineBasicMaterial({
-      color: lineColor,
-      transparent: true,
-      opacity: 0.35,
-    });
-    for (let i = 1; i <= 4; i += 1) {
-      const rx = 1.2 + i * 1.35;
-      const rz = 0.45 + i * 0.28;
-      const pts = [];
-      for (let a = 0; a <= 64; a += 1) {
-        const t = (a / 64) * Math.PI * 2;
-        pts.push(new THREE.Vector3(Math.cos(t) * rx, H / 2 + 0.12, Math.sin(t) * rz));
+    const total = this.depth * STEP + 0.5;
+    const back = new THREE.BoxGeometry(W, total, D / 2);
+    this.mesh(back, this.material(tone.rockDeep.clone().multiplyScalar(0.8)), 0, -total / 2, -D / 4);
+    for (let i = 1; i <= this.depth; i += 1) {
+      const t = this.depth > 1 ? (i - 1) / (this.depth - 1) : 0;
+      const rock = tone.rockTop.clone().lerp(tone.rockDeep, t);
+      const roof = STEP - GALLERY;
+      this.mesh(new THREE.BoxGeometry(W, roof, D / 2), this.material(rock), 0, -(i - 1) * STEP - roof / 2, D / 4);
+      /* Vetas de carbón */
+      const seam = this.material(tone.dark, { roughness: 0.5 });
+      this.mesh(new THREE.BoxGeometry(W + 0.01, 0.07, D / 2 + 0.01), seam, 0, -(i - 1) * STEP - roof * 0.62, D / 4);
+      /* Piedras sueltas sobre el corte, siempre en el mismo sitio. */
+      for (let k = 0; k < 16; k += 1) {
+        const r = 0.05 + pseudo(i * 31 + k) * 0.09;
+        const stone = this.mesh(
+          new THREE.DodecahedronGeometry(r, 0),
+          this.material(rock.clone().multiplyScalar(0.8 + pseudo(k * 7 + i) * 0.4)),
+          (pseudo(k + i * 17) - 0.5) * (W - 0.5),
+          -(i - 1) * STEP - 0.12 - pseudo(k * 3 + i * 5) * (roof - 0.24),
+          D / 2
+        );
+        stone.rotation.set(k, k * 2, 0);
       }
-      const geo = new THREE.BufferGeometry().setFromPoints(pts);
-      this.world.add(new THREE.Line(geo, mat));
     }
+    this.mesh(new THREE.BoxGeometry(W, 0.5, D / 2), this.material(tone.rockDeep), 0, -this.depth * STEP - 0.25, D / 4);
+    this.mesh(new THREE.BoxGeometry(W + 0.06, 0.16, D + 0.06), this.material(tone.grass), 0, 0.08, 0);
   }
 
-  makePinMesh(status) {
+  buildGallery(i, tone) {
     const THREE = this.THREE;
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.08 });
-    let geo;
-    if (status === "evacuar") {
-      geo = new THREE.OctahedronGeometry(0.28, 0);
-    } else if (status === "vigilar" || status === "actuar") {
-      geo = new THREE.ConeGeometry(0.26, 0.42, 3);
-    } else if (status === "sin_datos") {
-      geo = new THREE.TorusGeometry(0.2, 0.05, 8, 24);
-    } else {
-      geo = new THREE.SphereGeometry(0.22, 20, 16);
+    const floor = this.floorOf(i);
+    const wood = this.material(tone.wood);
+    const steel = this.material(tone.steel, { metalness: 0.6, roughness: 0.4 });
+    const post = new THREE.BoxGeometry(0.09, GALLERY, 0.09);
+    const beam = new THREE.BoxGeometry(0.1, 0.09, D / 2);
+    const lamp = new THREE.SphereGeometry(0.055, 10, 8);
+    const glow = new THREE.MeshBasicMaterial({ color: tone.light });
+    for (let x = -W / 2 + 0.3; x <= W / 2 - 0.2; x += 1.5) {
+      this.mesh(post, wood, x, floor + GALLERY / 2, 0.08);
+      this.mesh(beam, wood, x, floor + GALLERY - 0.05, D / 4);
+      const bulb = new THREE.Mesh(lamp, glow);
+      bulb.position.set(x + 0.75, floor + GALLERY - 0.1, 0.35);
+      this.world.add(bulb);
     }
-    const mesh = new THREE.Mesh(geo, mat);
-    if (status === "vigilar" || status === "actuar") mesh.rotation.x = Math.PI;
-    if (status === "sin_datos") mesh.rotation.x = Math.PI / 2;
-    return mesh;
+    const light = new THREE.PointLight(tone.light, 5, 7, 1.6);
+    light.position.set(i % 2 ? 1.5 : -1.5, floor + GALLERY - 0.15, 0.9);
+    this.world.add(light);
+    /* Rieles y traviesas */
+    const rail = new THREE.BoxGeometry(W - 1.6, 0.04, 0.04);
+    [0.62, 0.98].forEach((z) => this.mesh(rail, steel, 0.6, floor + 0.05, z));
+    const tie = new THREE.BoxGeometry(0.08, 0.03, 0.56);
+    for (let x = -W / 2 + 1.6; x <= W / 2 - 0.3; x += 0.4) this.mesh(tie, wood, x, floor + 0.02, 0.8);
+    this.addCart(i, floor, tone, steel);
+    this.addAir(i, floor, tone);
   }
 
-  decoGalleries(levels) {
-    const V = this.THREE.Vector3;
-    const out = [];
-    levels.forEach((lv, i) => {
-      if (i === 0) return;
-      const y = -i * H;
-      out.push({ fromPos: new V(-W / 2 + 1, y, D / 2 + 0.06), toPos: new V(W / 2 - 1, y, D / 2 + 0.06) });
-      out.push({ fromPos: new V(-W / 2 + 1.6 + i, y + H, D / 2 + 0.06), toPos: new V(-W / 2 + 1.6 + i, y, D / 2 + 0.06) });
+  addCart(i, floor, tone, steel) {
+    const THREE = this.THREE;
+    const cart = new THREE.Group();
+    this.mesh(new THREE.BoxGeometry(0.62, 0.26, 0.42), this.material(tone.accent, { metalness: 0.3, roughness: 0.5 }), 0, 0.27, 0, cart);
+    for (let k = 0; k < 7; k += 1) {
+      this.mesh(new THREE.DodecahedronGeometry(0.1, 0), this.material(tone.dark, { roughness: 0.4 }), (k - 3) * 0.08, 0.42 + (k % 2) * 0.04, ((k % 3) - 1) * 0.1, cart);
+    }
+    const wheels = [];
+    [-0.2, 0.2].forEach((x) => [-0.18, 0.18].forEach((z) => {
+      const wheel = this.mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.04, 14), steel, x, 0.1, z, cart);
+      wheel.rotation.x = Math.PI / 2;
+      wheels.push(wheel);
+    }));
+    cart.position.set(0, floor + 0.02, 0.8);
+    this.world.add(cart);
+    const from = -W / 2 + 2;
+    const to = W / 2 - 0.9;
+    this.movers.push((time) => {
+      /* Va, se detiene, vuelve. */
+      const t = (Math.sin(time * 0.22 + i * 2.1) * 1.15);
+      const x = from + ((Math.max(-1, Math.min(1, t)) + 1) / 2) * (to - from);
+      wheels.forEach((w) => { w.rotation.y -= (x - cart.position.x) / 0.08; });
+      cart.position.x = x;
     });
-    return out;
   }
 
-  makeLabel(zone) {
-    const tag = this.mode === "sala" ? "span" : "a";
-    const label = document.createElement(tag);
-    label.className = "mine3d__label";
-    const cleanName = (zone.name || "").trim() && (zone.name || "").toLowerCase() !== "nan"
-      ? zone.name
-      : "—";
-    if (tag === "a") {
-      label.href = zone.href || "#";
-      label.setAttribute("aria-label", this.openLabel.replace("{zona}", cleanName));
+  /* Aire que recorre la galería hacia el pozo. */
+  addAir(i, floor, tone) {
+    const THREE = this.THREE;
+    const n = 46;
+    const seeds = Array.from({ length: n }, (_v, k) => [pseudo(k + i * 11), pseudo(k * 5 + i), pseudo(k * 9 + i)]);
+    const geo = new THREE.BufferGeometry();
+    const pos = new Float32Array(n * 3);
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const points = new THREE.Points(geo, new THREE.PointsMaterial({ color: tone.air, size: 0.06, transparent: true, opacity: 0.75, depthWrite: false }));
+    points.frustumCulled = false;
+    this.world.add(points);
+    this.movers.push((time) => {
+      seeds.forEach((s, k) => {
+        const run = (s[0] + time * (0.035 + s[1] * 0.02)) % 1;
+        pos[k * 3] = W / 2 - 0.2 - run * (W - 1);
+        pos[k * 3 + 1] = floor + 0.18 + s[2] * (GALLERY - 0.35) + Math.sin(time + k) * 0.03;
+        pos[k * 3 + 2] = 0.2 + s[1] * (D / 2 - 0.3);
+      });
+      geo.attributes.position.needsUpdate = true;
+    });
+  }
+
+  /* Pozo con castillete, polea y jaula que sube y baja. */
+  buildShaft(tone) {
+    const THREE = this.THREE;
+    const x = SHAFT_X;
+    const bottom = this.floorOf(this.depth);
+    const steel = this.material(tone.steel, { metalness: 0.6, roughness: 0.4 });
+    const height = -bottom;
+    this.mesh(new THREE.BoxGeometry(0.95, height, 0.06), this.material(tone.dark), x, bottom + height / 2, D / 2 + 0.02);
+    [-0.45, 0.45].forEach((dx) => this.mesh(new THREE.BoxGeometry(0.07, height, 0.07), steel, x + dx, bottom + height / 2, D / 2 + 0.12));
+    const top = 1.75;
+    const leg = (dx, dz) => {
+      const a = new THREE.Vector3(x + dx, 0.16, D / 2 - 0.3 + dz);
+      const b = new THREE.Vector3(x + dx * 0.25, top, D / 2 - 0.3);
+      const bar = this.mesh(new THREE.CylinderGeometry(0.04, 0.05, a.distanceTo(b), 8), steel, 0, 0, 0);
+      bar.position.copy(a).lerp(b, 0.5);
+      bar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    };
+    [-0.6, 0.6].forEach((dx) => [-0.5, 0.4].forEach((dz) => leg(dx, dz)));
+    const wheel = new THREE.Group();
+    this.mesh(new THREE.TorusGeometry(0.28, 0.035, 8, 28), steel, 0, 0, 0, wheel);
+    for (let k = 0; k < 3; k += 1) {
+      this.mesh(new THREE.BoxGeometry(0.54, 0.03, 0.03), steel, 0, 0, 0, wheel).rotation.z = (k * Math.PI) / 3;
     }
+    wheel.position.set(x, top + 0.12, D / 2 + 0.12);
+    this.world.add(wheel);
+    const cage = this.mesh(new THREE.BoxGeometry(0.6, 0.55, 0.2), this.material(tone.light, { roughness: 0.5 }), x, 0, D / 2 + 0.14);
+    const rope = this.mesh(new THREE.CylinderGeometry(0.015, 0.015, 1, 6), steel, x, 0, D / 2 + 0.14);
+    this.movers.push((time) => {
+      const t = (1 - Math.cos(time * 0.35)) / 2;
+      const y = 0.45 + t * (bottom - 0.12);
+      wheel.rotation.z = y * 3.5;
+      cage.position.y = y;
+      rope.scale.y = top - y;
+      rope.position.y = (top + y) / 2;
+    });
+  }
+
+  buildFan(tone) {
+    const THREE = this.THREE;
+    const steel = this.material(tone.steel, { metalness: 0.5, roughness: 0.4 });
+    const fan = new THREE.Group();
+    fan.position.set(W / 2 - 1.1, 0.72, D / 2 - 0.7);
+    this.world.add(fan);
+    this.mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.45, 28, 1, true), this.material(tone.accent, { side: THREE.DoubleSide, metalness: 0.3 }), 0, 0, 0, fan).rotation.x = Math.PI / 2;
+    const blades = new THREE.Group();
+    for (let k = 0; k < 5; k += 1) {
+      const blade = this.mesh(new THREE.BoxGeometry(0.42, 0.15, 0.02), steel, 0.23, 0, 0, new THREE.Group());
+      blade.rotation.x = 0.5;
+      blade.parent.rotation.z = (k * Math.PI * 2) / 5;
+      blades.add(blade.parent);
+    }
+    this.mesh(new THREE.SphereGeometry(0.08, 12, 10), steel, 0, 0, 0, blades);
+    fan.add(blades);
+    this.movers.push((_time, dt) => { blades.rotation.z -= dt * 6; });
+  }
+
+  buildSurface(tone) {
+    const THREE = this.THREE;
+    const wall = this.material(tone.steel);
+    this.mesh(new THREE.BoxGeometry(1.5, 0.7, 0.9), wall, -1.2, 0.5, -0.4);
+    const roof = this.mesh(new THREE.ConeGeometry(1.15, 0.45, 4), this.material(tone.accent), -1.2, 1.07, -0.4);
+    roof.rotation.y = Math.PI / 4;
+    roof.scale.set(1, 1, 0.68);
+    for (let k = 0; k < 11; k += 1) {
+      const x = -W / 2 + 0.5 + pseudo(k * 13 + 1) * (W - 1);
+      const s = 0.7 + pseudo(k + 40) * 0.6;
+      const z = -D / 2 + 0.3 + pseudo(k * 7) * 0.7;
+      this.mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.25, 6), this.material(tone.wood), x, 0.26, z);
+      const crown = this.mesh(new THREE.ConeGeometry(0.24 * s, 0.75 * s, 8), this.material(tone.grass.clone().multiplyScalar(1.15)), x, 0.32 + 0.38 * s, z);
+      this.movers.push((time) => { crown.rotation.z = Math.sin(time * 0.9 + k) * 0.035; });
+    }
+  }
+
+  floorOf(level) {
+    return -level * STEP;
+  }
+
+  /* ---------- Estaciones: un gas por punto, o una zona por punto si hay muchas ---------- */
+  itemsOf(data) {
+    const zones = data.zones || [];
+    if (zones.length > 2) {
+      return zones.map((z) => ({ id: `z${z.id}`, zone: z.id, level: z.level, label: z.name, status: z.status, reading: z.reading, href: z.href }));
+    }
+    return zones.flatMap((z) =>
+      (z.gases && z.gases.length ? z.gases : [{ code: z.name, status: z.status, reading: z.reading, href: z.href }]).map((g) => ({
+        id: `z${z.id}-${g.code}`,
+        zone: z.id,
+        sensor: g.sensor_id,
+        label: g.code,
+        title: g.name || g.code,
+        status: g.status,
+        reading: g.reading,
+        href: g.href,
+      }))
+    );
+  }
+
+  idsOf(data) {
+    return this.itemsOf(data).map((s) => s.id).sort().join(",");
+  }
+
+  placeStations(data) {
+    const items = this.itemsOf(data);
+    /* Sin ubicación registrada, se reparten por las galerías solo para que se lean bien. */
+    const rows = Array.from({ length: this.depth }, () => []);
+    items.forEach((item, k) => rows[k % this.depth].push(item));
+    rows.forEach((row, r) => {
+      row.forEach((item, k) => {
+        const x = -W / 2 + 2.6 + ((k + 0.5) / row.length) * (W - 3.2) + (r % 2 ? 0.35 : -0.35);
+        this.addStation(item, new this.THREE.Vector3(x, this.floorOf(r + 1), 0.32));
+      });
+    });
+  }
+
+  addStation(item, base) {
+    const THREE = this.THREE;
+    const group = new THREE.Group();
+    group.position.copy(base);
+    this.world.add(group);
+    const steel = this.material(this.tone.steel, { metalness: 0.5, roughness: 0.4 });
+    this.mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.42, 8), steel, 0, 0.21, 0, group);
+    const lampMat = new THREE.MeshStandardMaterial({ roughness: 0.3, emissiveIntensity: 1.4 });
+    const lamp = this.mesh(new THREE.SphereGeometry(0.15, 22, 16), lampMat, 0, 0.5, 0, group);
+    const ringMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.25, 40), ringMat);
+    ring.position.set(0, 0.5, 0.12);
+    group.add(ring);
+    const n = 40;
+    const geo = new THREE.BufferGeometry();
+    const pos = new Float32Array(n * 3);
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const gasMat = new THREE.PointsMaterial({ size: 0.13, transparent: true, depthWrite: false });
+    const gas = new THREE.Points(geo, gasMat);
+    gas.frustumCulled = false;
+    group.add(gas);
+    /* Blanco invisible y amplio para acertar con el dedo o el ratón. */
+    const target = new THREE.Mesh(new THREE.BoxGeometry(0.9, GALLERY, 0.8), new THREE.MeshBasicMaterial({ visible: false }));
+    target.position.set(0, GALLERY / 2, 0.2);
+    group.add(target);
+    const station = { item, group, lamp, ring, gas, pos, target, power: 0, scale: 1, anchor: base.clone().add(new THREE.Vector3(0, 0.72, 0.1)) };
+    target.userData.station = station;
+    station.label = this.mode === "deco" ? null : this.makeLabel(item);
+    if (station.label) {
+      station.label.addEventListener("pointerenter", () => { this.hover = station; });
+      station.label.addEventListener("pointerleave", () => { if (this.hover === station) this.hover = null; });
+    }
+    this.stations.set(item.id, station);
+  }
+
+  makeLabel(item) {
+    const label = document.createElement("a");
+    label.className = "mine3d__label";
+    label.href = item.href || "#";
     const icon = document.createElement("span");
     icon.className = "mine3d__icon";
     const name = document.createElement("span");
     name.className = "name";
-    name.textContent = cleanName;
     const reading = document.createElement("span");
     reading.className = "reading";
-    reading.textContent = zone.reading || "";
     label.append(icon, name, reading);
     this.labelLayer.appendChild(label);
     return label;
@@ -306,45 +489,25 @@ class MineScene {
 
   /* ---------- Estado (solo colores y textos; no reconstruye) ---------- */
   applyStatus(data) {
-    let focus = null;
-    for (const entry of this.pins.values()) {
-      const zone = (data.zones || []).find((z) => String(z.id) === String(entry.zone.id)) || entry.zone;
-      entry.zone = zone;
-      const key = STATUS_VARS[zone.status] ? zone.status : "sin_datos";
+    const fresh = new Map(this.itemsOf(data).map((s) => [s.id, s]));
+    for (const station of this.stations.values()) {
+      const item = fresh.get(station.item.id) || station.item;
+      station.item = item;
+      const key = STATUS_VARS[item.status] ? item.status : "sin_datos";
       const tone = this.readColor([STATUS_VARS[key]]);
-      entry.pin.material.color.copy(tone);
-      entry.pin.material.emissive.copy(tone).multiplyScalar(0.25);
-      entry.halo.material.color.copy(tone);
-      entry.alert = ALERT_KEYS.has(key);
-      if (entry.alert && (!focus || key === "evacuar")) focus = entry;
-      if (entry.label) {
-        const cleanName = (zone.name || "").trim() && (zone.name || "").toLowerCase() !== "nan"
-          ? zone.name
-          : "—";
-        entry.label.className = `mine3d__label st-${key}`;
-        entry.label.querySelector(".name").textContent = cleanName;
-        entry.label.querySelector(".reading").textContent = zone.reading || "";
-        const tpl = this.el.querySelector(`template[data-icon="${key}"]`);
-        const slot = entry.label.querySelector(".mine3d__icon");
-        slot.replaceChildren(tpl ? tpl.content.cloneNode(true) : document.createTextNode(""));
-      }
-      if (entry.shape !== key) {
-        const next = this.makePinMesh(key);
-        next.position.copy(entry.pos);
-        next.material.color.copy(tone);
-        next.material.emissive.copy(tone).multiplyScalar(0.25);
-        this.world.remove(entry.pin);
-        if (entry.pin.geometry) entry.pin.geometry.dispose();
-        if (entry.pin.material) entry.pin.material.dispose();
-        this.world.add(next);
-        entry.pin = next;
-        entry.shape = key;
-      }
+      station.lamp.material.color.copy(tone);
+      station.lamp.material.emissive.copy(tone);
+      station.ring.material.color.copy(tone);
+      station.gas.material.color.copy(tone);
+      station.power = GAS_POWER[key];
+      if (!station.label) continue;
+      station.label.className = `mine3d__label st-${key}`;
+      station.label.setAttribute("aria-label", this.openLabel.replace("{zona}", `${item.title || item.label}, ${item.reading || ""}`));
+      station.label.querySelector(".name").textContent = item.label || "—";
+      station.label.querySelector(".reading").textContent = item.reading || "";
+      const tpl = this.el.querySelector(`template[data-icon="${key}"]`);
+      station.label.querySelector(".mine3d__icon").replaceChildren(tpl ? tpl.content.cloneNode(true) : document.createTextNode(""));
     }
-    for (const entry of this.pins.values()) {
-      if (entry.label) entry.label.classList.toggle("is-focus", entry === focus);
-    }
-    this.focus = focus;
     if (this.mode !== "deco") {
       this.el.setAttribute("data-worst", data.worst || "normal");
       if (window.PG && PG.motion && PG.motion.syncAlert) PG.motion.syncAlert();
@@ -355,10 +518,9 @@ class MineScene {
     if (document.visibilityState === "hidden") return;
     try {
       const res = await fetch(this.url, { credentials: "same-origin", headers: { Accept: "application/json" } });
-      if (!res.ok) return;
+      if (!res.ok || !this.renderer) return;
       const data = await res.json();
-      const ids = (data.zones || []).map((z) => String(z.id)).sort().join(",");
-      if (ids !== this.zoneIds) this.build(data);
+      if (this.idsOf(data) !== this.stationIds) this.build(data);
       else this.applyStatus(data);
     } catch (e) {
       /* se conserva la última vista buena */
@@ -372,17 +534,17 @@ class MineScene {
     if (!w || !h) return;
     this.renderer.setSize(w, h, false);
     this.width = w;
+    this.height = h;
     const aspect = w / h;
-    let halfH = this.viewH / 2;
-    if (this.viewW / aspect > this.viewH) halfH = this.viewW / aspect / 2;
-    const halfW = halfH * aspect;
-    Object.assign(this.camera, { left: -halfW, right: halfW, top: halfH, bottom: -halfH });
+    this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
+    const half = Math.tan((this.camera.fov * Math.PI) / 360);
+    const tall = this.depth * STEP + 4;
+    this.dist = Math.max((W + 1.4) / 2 / (half * aspect), tall / 2 / half) + D / 2;
   }
 
   bindEvents() {
-    this.onResize = () => this.resize();
-    this.ro = new ResizeObserver(this.onResize);
+    this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(this.el);
     this.io = new IntersectionObserver((entries) => {
       this.visible = entries.some((e) => e.isIntersecting);
@@ -391,82 +553,99 @@ class MineScene {
     this.io.observe(this.el);
     this.onVisibility = () => this.wake();
     document.addEventListener("visibilitychange", this.onVisibility);
+    this.onTheme = () => { if (this.renderer && this.data) this.build(this.data); };
+    document.addEventListener("vigia:theme", this.onTheme);
     if (this.mode !== "live") return;
-    this.onDown = (event) => {
-      if (event.button !== 0 || event.target.closest(".mine3d__label")) return;
-      this.dragging = { x: event.clientX, az: this.manualAz };
+
+    this.stage.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      this.dragging = { x: event.clientX, y: event.clientY, az: this.to.az, el: this.to.el, moved: false };
       this.stage.setPointerCapture(event.pointerId);
+    });
+    this.stage.addEventListener("pointermove", (event) => {
+      const drag = this.dragging;
+      if (!drag) {
+        this.hover = this.pick(event);
+        this.stage.classList.toggle("is-over", !!this.hover);
+        return;
+      }
+      const dx = event.clientX - drag.x;
+      const dy = event.clientY - drag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 5) drag.moved = true;
+      this.to.az = clamp(drag.az - (dx / this.width) * 2.4, -MAX_AZ, MAX_AZ);
+      this.to.el = clamp(drag.el + (dy / this.height) * 1.6, MIN_EL, MAX_EL);
+    });
+    const release = (event) => {
+      const drag = this.dragging;
+      this.dragging = null;
+      if (event.type === "pointerup" && drag && !drag.moved) {
+        const station = this.pick(event);
+        if (station) this.open(station);
+      }
     };
-    this.onMove = (event) => {
-      if (!this.dragging) return;
-      const delta = ((event.clientX - this.dragging.x) / Math.max(this.width, 1)) * SWAY * 2;
-      this.manualAz = Math.max(-SWAY * 2, Math.min(SWAY * 2, this.dragging.az + delta));
-    };
-    this.onUp = () => { this.dragging = null; };
-    this.stage.addEventListener("pointerdown", this.onDown);
-    this.stage.addEventListener("pointermove", this.onMove);
-    this.stage.addEventListener("pointerup", this.onUp);
-    this.stage.addEventListener("pointercancel", this.onUp);
-    const targetSel = this.el.getAttribute("data-zone-target");
-    if (targetSel && this.labelLayer) {
-      this.onLabelClick = (event) => {
-        const label = event.target.closest(".mine3d__label");
-        if (!label || label.tagName !== "A") return;
-        const entry = [...this.pins.values()].find((item) => item.label === label);
-        if (!entry || !entry.zone) return;
-        event.preventDefault();
-        if (window.htmx) {
-          htmx.ajax("GET", `/fragmentos/zona/${entry.zone.id}`, { target: targetSel, swap: "innerHTML" });
-        }
-      };
-      this.labelLayer.addEventListener("click", this.onLabelClick);
-    }
+    this.stage.addEventListener("pointerup", release);
+    this.stage.addEventListener("pointercancel", release);
+    this.stage.addEventListener("pointerleave", () => { if (!this.dragging) this.hover = null; });
+    this.stage.addEventListener("wheel", (event) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      this.setZoom(this.to.zoom * (event.deltaY < 0 ? 1.12 : 0.9));
+    }, { passive: false });
+    this.labelLayer.addEventListener("click", (event) => {
+      const label = event.target.closest(".mine3d__label");
+      const station = label && [...this.stations.values()].find((s) => s.label === label);
+      if (!station || event.ctrlKey || event.metaKey) return;
+      event.preventDefault();
+      this.open(station);
+    });
     this.bindControls();
   }
 
+  pick(event) {
+    const box = this.stage.getBoundingClientRect();
+    const at = new this.THREE.Vector2(
+      ((event.clientX - box.left) / box.width) * 2 - 1,
+      1 - ((event.clientY - box.top) / box.height) * 2
+    );
+    this.raycaster.setFromCamera(at, this.camera);
+    const hit = this.raycaster.intersectObjects([...this.stations.values()].map((s) => s.target))[0];
+    return hit ? hit.object.userData.station : null;
+  }
+
+  open(station) {
+    const { sensor, href } = station.item;
+    if (sensor && window.PG && PG.openModal) PG.openModal(`/fragmentos/equipos/${sensor}/ficha`, station.label);
+    else if (href) window.location.assign(href);
+  }
+
+  setZoom(value) {
+    this.to.zoom = clamp(value, 0.7, 2.6);
+  }
+
   bindControls() {
-    const spinBtn = this.el.querySelector("[data-mine-spin]");
-    const zoomIn = this.el.querySelector("[data-mine-zoom-in]");
-    const zoomOut = this.el.querySelector("[data-mine-zoom-out]");
-    const reset = this.el.querySelector("[data-mine-reset]");
-    const view2d = this.el.querySelector("[data-mine-2d]");
-    if (spinBtn) {
-      spinBtn.addEventListener("click", () => {
-        this.spin = !this.spin;
-        spinBtn.setAttribute("aria-pressed", this.spin ? "true" : "false");
-        const on = this.el.getAttribute("data-label-spin-on") || "Dejar de girar";
-        const off = this.el.getAttribute("data-label-spin") || "Girar";
-        spinBtn.setAttribute("aria-label", this.spin ? on : off);
-        spinBtn.setAttribute("title", this.spin ? on : off);
-      });
-    }
-    if (zoomIn) {
-      zoomIn.addEventListener("click", () => {
-        this.userZoom = Math.min(2.4, this.userZoom + 0.2);
-      });
-    }
-    if (zoomOut) {
-      zoomOut.addEventListener("click", () => {
-        this.userZoom = Math.max(0.7, this.userZoom - 0.2);
-      });
-    }
-    if (reset) {
-      reset.addEventListener("click", () => {
-        this.userZoom = 1;
-        this.manualAz = 0;
-        this.autoAz = 0;
-        this.phase = 0;
-        this.focus = null;
-        this.target.copy(this.baseTarget);
-      });
-    }
-    if (view2d) {
-      view2d.addEventListener("click", () => {
-        this.el.classList.add("is-list");
-        this.el.classList.remove("is-live");
-        this.destroy();
-      });
-    }
+    const on = (sel, fn) => {
+      const btn = this.el.querySelector(sel);
+      if (btn && !btn.__mine) {
+        btn.__mine = true;
+        btn.addEventListener("click", () => { const s = this.el.__mine3d; if (s) fn(s, btn); });
+      }
+      return btn;
+    };
+    const paint = (scene, btn) => {
+      const text = scene.el.getAttribute(scene.sway ? "data-label-spin-on" : "data-label-spin") || "";
+      btn.setAttribute("aria-pressed", scene.sway ? "true" : "false");
+      btn.setAttribute("aria-label", text);
+      btn.setAttribute("title", text);
+    };
+    const spin = on("[data-mine-spin]", (s, btn) => { s.sway = !s.sway; paint(s, btn); });
+    if (spin) paint(this, spin);
+    on("[data-mine-zoom-in]", (s) => s.setZoom(s.to.zoom + 0.25));
+    on("[data-mine-zoom-out]", (s) => s.setZoom(s.to.zoom - 0.25));
+    on("[data-mine-reset]", (s) => { s.to = { az: HOME.az, el: HOME.el, zoom: 1 }; s.phase = 0; });
+    on("[data-mine-2d]", (s) => {
+      s.el.classList.add("is-list");
+      s.destroy();
+    });
   }
 
   wake() {
@@ -487,82 +666,73 @@ class MineScene {
     // El primer cuadro puede traer una marca anterior a this.last: nunca retroceder.
     const dt = this.last ? Math.max(0, Math.min((ts - this.last) / 1000, 0.1)) : 0;
     this.last = ts;
-    const THREE = this.THREE;
-    const pageAlert = document.documentElement.getAttribute("data-alert") === "on";
-    const calm = reducedMotion();
-
-    if (this.focus && this.mode !== "deco") {
-      this.autoAz += (0 - this.autoAz) * Math.min(1, dt * 3);
-      this.manualAz += (0 - this.manualAz) * Math.min(1, dt * 3);
-      this.zoom += (1.7 * this.userZoom - this.zoom) * Math.min(1, dt * 2.5);
-      this.target.lerp(this.focus.pos, Math.min(1, dt * 2.5));
-    } else {
-      if (this.spin && !calm && !pageAlert && !this.dragging) {
-        this.phase += dt;
-        this.autoAz = SWAY * Math.sin((2 * Math.PI * this.phase) / SWAY_PERIOD);
-      } else if (!this.spin) {
-        this.autoAz += (0 - this.autoAz) * Math.min(1, dt * 2);
-      }
-      if (!this.dragging) this.manualAz *= 1 - Math.min(1, dt * 0.6);
-      this.zoom += (this.userZoom - this.zoom) * Math.min(1, dt * 2.5);
-      this.target.lerp(this.baseTarget, Math.min(1, dt * 2.5));
-    }
-
-    const az = Math.max(-SWAY, Math.min(SWAY, this.autoAz + this.manualAz));
-    const dist = 30;
+    this.time += dt;
+    /* Con un aviso grave la cámara se queda quieta; lo que sigue moviéndose es el gas. */
+    const alarm = document.documentElement.getAttribute("data-alert") === "on";
+    if (this.sway && !this.dragging && !alarm) this.phase += dt;
+    const swing = this.sway ? SWAY * Math.sin((2 * Math.PI * this.phase) / SWAY_PERIOD) : 0;
+    const ease = Math.min(1, dt * 5);
+    this.view.az += (this.to.az + swing - this.view.az) * ease;
+    this.view.el += (this.to.el - this.view.el) * ease;
+    this.view.zoom += (this.to.zoom - this.view.zoom) * ease;
+    const dist = this.dist / this.view.zoom;
     this.camera.position.set(
-      this.target.x + Math.sin(az) * Math.cos(ELEVATION) * dist,
-      this.target.y + Math.sin(ELEVATION) * dist,
-      this.target.z + Math.cos(az) * Math.cos(ELEVATION) * dist
+      this.center.x + Math.sin(this.view.az) * Math.cos(this.view.el) * dist,
+      this.center.y + Math.sin(this.view.el) * dist,
+      this.center.z + Math.cos(this.view.az) * Math.cos(this.view.el) * dist
     );
-    this.camera.lookAt(this.target);
-    if (Math.abs(this.camera.zoom - this.zoom) > 1e-3) {
-      this.camera.zoom = this.zoom;
-      this.camera.updateProjectionMatrix();
-    }
+    this.camera.lookAt(this.center);
 
-    const beat = (ts % 1600) / 1600;
-    for (const entry of this.pins.values()) {
-      if (entry.alert) {
-        const s = calm ? 1.2 : 1 + beat * 0.8;
-        entry.halo.scale.set(s, s, 1);
-        entry.halo.material.opacity = calm ? 0.35 : 0.6 * (1 - beat);
-      } else {
-        entry.halo.material.opacity = 0;
-      }
-    }
-    if (!calm && !pageAlert) {
-      const up = new THREE.Vector3(0, 1, 0);
-      for (const item of this.arrows) {
-        item.t = (item.t + dt / 6) % 1;
-        item.arrow.position.copy(item.curve.getPointAt(item.t));
-        item.arrow.quaternion.setFromUnitVectors(up, item.curve.getTangentAt(item.t).normalize());
-      }
-    } else if (this.arrows.length && !this.arrowsPlaced) {
-      const up = new THREE.Vector3(0, 1, 0);
-      for (const item of this.arrows) {
-        item.arrow.position.copy(item.curve.getPointAt(item.t));
-        item.arrow.quaternion.setFromUnitVectors(up, item.curve.getTangentAt(item.t).normalize());
-      }
-      this.arrowsPlaced = true;
-    }
-
+    this.movers.forEach((move) => move(this.time, dt));
+    for (const s of this.stations.values()) this.animateStation(s, dt);
     this.renderer.render(this.scene, this.camera);
     this.placeLabels();
   }
 
+  animateStation(s, dt) {
+    const time = this.time;
+    const over = this.hover === s;
+    s.scale += ((over ? 1.35 : 1) - s.scale) * Math.min(1, dt * 8);
+    s.lamp.scale.setScalar(s.scale * (1 + Math.sin(time * (2 + s.power * 4)) * 0.05 * (1 + s.power * 2)));
+    const beat = (time * (0.35 + s.power * 0.5)) % 1;
+    s.ring.scale.setScalar(1 + beat * (0.8 + s.power * 1.8));
+    s.ring.material.opacity = (0.3 + s.power * 0.6) * (1 - beat);
+    /* Más nube cuanto más grave: en Normal apenas se insinúa. */
+    const spread = 0.16 + s.power * 0.5;
+    const n = s.pos.length / 3;
+    for (let k = 0; k < n; k += 1) {
+      const life = (pseudo(k) + time * (0.12 + pseudo(k * 3) * 0.12)) % 1;
+      const turn = k * 2.4 + time * 0.4;
+      const radius = spread * (0.3 + life);
+      s.pos[k * 3] = Math.cos(turn) * radius;
+      s.pos[k * 3 + 1] = 0.35 + life * 0.45;
+      s.pos[k * 3 + 2] = 0.1 + Math.sin(turn) * radius * 0.6;
+    }
+    s.gas.geometry.attributes.position.needsUpdate = true;
+    s.gas.material.opacity = 0.12 + s.power * 0.5;
+    if (s.label) s.label.classList.toggle("is-focus", over);
+  }
+
   placeLabels() {
     if (!this.labelLayer) return;
-    const w = this.renderer.domElement.clientWidth;
-    const h = this.renderer.domElement.clientHeight;
     const v = new this.THREE.Vector3();
-    for (const entry of this.pins.values()) {
-      if (!entry.label) continue;
-      v.copy(entry.pos).project(this.camera);
-      const x = ((v.x + 1) / 2) * w;
-      const y = ((1 - v.y) / 2) * h;
-      const scale = entry.label.classList.contains("is-focus") ? 1.12 : 1;
-      entry.label.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -135%) scale(${scale})`;
+    const placed = [];
+    for (const s of this.stations.values()) {
+      if (!s.label) continue;
+      v.copy(s.anchor).project(this.camera);
+      const half = s.label.offsetWidth / 2 + 4;
+      const x = clamp(((v.x + 1) / 2) * this.width, half, this.width - half);
+      let y = ((1 - v.y) / 2) * this.height;
+      /* Los rótulos nunca se tapan: el que choca sube hasta quedar libre. */
+      const tall = s.label.offsetHeight + 4;
+      for (let tries = 0; tries < placed.length; tries += 1) {
+        const hit = placed.find((p) => Math.abs(p.x - x) < p.half + half && Math.abs(p.y - y) < tall);
+        if (!hit) break;
+        y = hit.y - tall;
+      }
+      y = Math.max(y, tall);
+      placed.push({ x, y, half });
+      s.label.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
     }
   }
 
@@ -574,10 +744,10 @@ class MineScene {
       mats.forEach((m) => m.dispose());
     });
     this.world.clear();
-    for (const entry of this.pins.values()) if (entry.label) entry.label.remove();
-    this.pins.clear();
-    this.arrows = [];
-    this.arrowsPlaced = false;
+    for (const s of this.stations.values()) if (s.label) s.label.remove();
+    this.stations.clear();
+    this.movers = [];
+    this.hover = null;
   }
 
   destroy() {
@@ -587,6 +757,7 @@ class MineScene {
     if (this.ro) this.ro.disconnect();
     if (this.io) this.io.disconnect();
     document.removeEventListener("visibilitychange", this.onVisibility);
+    document.removeEventListener("vigia:theme", this.onTheme);
     this.clearWorld();
     if (this.renderer) {
       this.renderer.dispose();

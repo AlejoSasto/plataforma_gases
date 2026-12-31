@@ -114,7 +114,7 @@
   }
 
   /* Eje de tiempo: horas en tramos cortos, fechas en tramos largos. */
-  function timeAxis(points) {
+  function isLong(points) {
     let min = Infinity;
     let max = -Infinity;
     (points || []).forEach(function (p) {
@@ -122,9 +122,14 @@
       if (v < min) min = v;
       if (v > max) max = v;
     });
-    const long = max - min > 36 * 36e5;
+    return max - min > 36 * 36e5;
+  }
+
+  function timeAxis(points) {
+    const long = isLong(points);
     return {
       type: "time",
+      minInterval: long ? 864e5 : 6e4,
       splitLine: { show: false },
       axisLabel: {
         hideOverlap: true,
@@ -181,52 +186,139 @@
     }
   }
 
-  function baseOption(unit) {
-    const text = cssVar("--text-2", "#455061");
-    const border = cssVar("--border", "#DDE2E8");
-    const accent = cssVar("--chart-expected", cssVar("--accent", "#0E5A6B"));
-    const suffix = unit ? " " + unit : "";
-    const val = function (p) { return Array.isArray(p.value) ? p.value[1] : p.value; };
+  /* ---------- Piezas comunes: movimiento, ejes con nombre, límites y acercamiento ---------- */
+  function calm() {
+    return (
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      document.documentElement.getAttribute("data-motion") === "reduce"
+    );
+  }
+
+  function motion() {
+    return calm()
+      ? { animation: false }
+      : { animation: true, animationDuration: 700, animationEasing: "cubicOut", animationDurationUpdate: 300 };
+  }
+
+  function axisName(text, axis) {
     return {
-      useUTC: true,
-      textStyle: { fontFamily: cssVar("--font-ui", "IBM Plex Sans, Segoe UI, sans-serif"), color: text },
-      grid: { left: 48, right: 16, top: 24, bottom: 32 },
-      tooltip: {
-        trigger: "axis",
-        formatter: function (params) {
-          if (!params || !params.length) return "";
-          const t = fmtTime(params[0].axisValue);
-          const bits = params
-            .filter((p) => p.seriesName !== "rango")
-            .map((p) => {
-              if (p.seriesName === "esperado") {
-                return `A las ${t} se esperan ${fmtNum(val(p))}${suffix}`;
-              }
-              if (p.seriesName === "medido") {
-                return `A las ${t} el sensor marca ${fmtNum(val(p))}${suffix}`;
-              }
-              return `${p.seriesName}: ${fmtNum(val(p))}`;
-            });
-          const band = params.filter((p) => p.seriesName === "rango");
-          if (band.length === 2 && val(band[0]) != null && val(band[1]) != null) {
-            const lo = Number(val(band[0]));
-            bits.push(`rango probable ${fmtNum(lo)}–${fmtNum(lo + Number(val(band[1])))}${suffix}`);
-          }
-          return bits.join("<br>");
+      name: text,
+      nameLocation: "middle",
+      nameGap: axis === "y" ? 48 : 28,
+      nameTextStyle: { color: cssVar("--text-2", "#455061"), fontSize: 12, fontWeight: 500 },
+    };
+  }
+
+  function valueName(unit) {
+    return t("charts.axis_value") + (unit ? " (" + unit + ")" : "");
+  }
+
+  function crosshair() {
+    return {
+      type: "cross",
+      crossStyle: { color: cssVar("--text-3", "#5B6676") },
+      lineStyle: { color: cssVar("--text-3", "#5B6676"), type: "dashed" },
+      label: { show: false },
+    };
+  }
+
+  function toolbox() {
+    return {
+      right: 8,
+      top: 0,
+      itemSize: 14,
+      iconStyle: { borderColor: cssVar("--text-3", "#5B6676") },
+      feature: {
+        restore: { title: t("charts.zoom_reset") },
+        saveAsImage: { title: t("charts.save"), name: "vigia", backgroundColor: cssVar("--surface", "#FFFFFF") },
+      },
+    };
+  }
+
+  /* Con la rueda sola se sigue bajando por la página; Ctrl + rueda acerca. */
+  function zoomControls(extra) {
+    const accent = cssVar("--accent", "#0E5A6B");
+    const base = extra || {};
+    return [
+      Object.assign({ type: "inside", zoomOnMouseWheel: "ctrl", moveOnMouseWheel: false }, base),
+      Object.assign(
+        {
+          type: "slider",
+          height: 20,
+          bottom: 6,
+          borderColor: cssVar("--border", "#DDE2E8"),
+          fillerColor: cssVar("--chart-band", "rgba(14,90,107,.12)"),
+          handleStyle: { color: accent, borderColor: accent },
+          moveHandleStyle: { color: accent },
+          dataBackground: { lineStyle: { color: accent, opacity: 0.4 }, areaStyle: { color: accent, opacity: 0.08 } },
+          selectedDataBackground: { lineStyle: { color: accent }, areaStyle: { color: accent, opacity: 0.15 } },
+          labelFormatter: function (v) { return fmtMoment(v); },
         },
-      },
-      xAxis: {
-        type: "time",
-        axisLine: { lineStyle: { color: border } },
-        axisLabel: { formatter: function (v) { return fmtTime(v); } },
-        splitLine: { show: false },
-      },
-      yAxis: {
-        type: "value",
-        axisLabel: { formatter: function (v) { return fmtNum(v); } },
-        splitLine: { lineStyle: { type: "dashed", color: border } },
-      },
-      color: [accent, cssVar("--st-vigilar", "#B08000")],
+        base
+      ),
+    ];
+  }
+
+  function fadeArea(color) {
+    return { opacity: 0.12, color: color };
+  }
+
+  /* El eje siempre deja ver el límite más cercano: sin él la línea no dice si hay peligro. */
+  function valueRange(points, limits) {
+    let lo = Infinity;
+    let hi = -Infinity;
+    points.forEach(function (p) {
+      if (p[1] == null) return;
+      lo = Math.min(lo, p[1]);
+      hi = Math.max(hi, p[1]);
+    });
+    if (lo === Infinity) return {};
+    const above = (limits || []).filter(function (l) { return l.direction !== "below"; }).map(function (l) { return l.value; });
+    const below = (limits || []).filter(function (l) { return l.direction === "below"; }).map(function (l) { return l.value; });
+    if (above.length) hi = Math.max(hi, Math.min.apply(null, above));
+    if (below.length) lo = Math.min(lo, Math.max.apply(null, below));
+    else lo = Math.min(lo, 0);
+    const pad = (hi - lo) * 0.12 || 1;
+    const nice = function (v) { return Number(v.toPrecision(3)); };
+    return { min: lo === 0 ? 0 : nice(lo - pad), max: nice(hi + pad) };
+  }
+
+  function levelColor(level) {
+    return cssVar("--st-" + level, cssVar("--st-vigilar", "#B08000"));
+  }
+
+  function levelWord(level) {
+    return t("charts.levels." + level) || level;
+  }
+
+  function measuredLine(points, color, name) {
+    return {
+      name: name,
+      type: "line",
+      data: points,
+      showSymbol: points.length <= 60,
+      symbol: "circle",
+      symbolSize: 5,
+      itemStyle: { color: color },
+      lineStyle: { width: 2, color: color },
+      areaStyle: fadeArea(color),
+      emphasis: { focus: "series", itemStyle: { borderWidth: 2 } },
+    };
+  }
+
+  /* Punto que late sobre la última lectura. */
+  function lastPoint(points, color) {
+    const last = points[points.length - 1];
+    return {
+      name: "ultima",
+      type: calm() ? "scatter" : "effectScatter",
+      data: last ? [last] : [],
+      symbolSize: 9,
+      rippleEffect: { scale: 3, brushType: "stroke" },
+      itemStyle: { color: color },
+      tooltip: { show: false },
+      silent: true,
+      z: 6,
     };
   }
 
@@ -242,61 +334,74 @@
     dispose(el);
     const chart = initChart(el);
     const band = (data.band || []).map(asBand);
-    const markLine = {
-      symbol: "none",
-      lineStyle: { color: cssVar("--text-3", "#5B6676") },
-      data: [{ xAxis: data.now || data.reference_time, label: { formatter: t("charts.now") } }].concat(
-        (data.thresholds || []).map((th) => ({
-          yAxis: th.value,
-          label: { formatter: th.label, position: "insideEndTop" },
-        }))
+    const ink = cssVar("--chart-measured", "#14191F");
+    const unit = data.unit ? " " + data.unit : "";
+    const all = measured.concat(expected);
+    const axis = timeAxis(all);
+    const long = isLong(all);
+    const opt = Object.assign(motion(), {
+      useUTC: true,
+      aria: { enabled: true, decal: { show: false } },
+      toolbox: toolbox(),
+      grid: { left: 64, right: 24, top: 48, bottom: 72 },
+      tooltip: {
+        trigger: "axis",
+        axisPointer: crosshair(),
+        formatter: function (params) {
+          const rows = (params || []).filter(function (p) { return p.value && p.value[1] != null; });
+          if (!rows.length) return "";
+          const at = rows[0].value[0];
+          const when = long ? fmtMoment(at) : fmtTime(at);
+          const bits = [];
+          rows.forEach(function (p) {
+            const v = "<strong>" + fmtNum(p.value[1]) + unit + "</strong>";
+            if (p.seriesName === "medido") bits.push(t(long ? "charts.measured_on" : "charts.measured_at").replace("{t}", when).replace("{v}", v));
+            if (p.seriesName === "esperado") bits.push(t("charts.expected_at").replace("{t}", when).replace("{v}", v));
+          });
+          const range = band.find(function (b) { return +new Date(b[0]) === +new Date(at); });
+          if (range && range[1] != null && range[2] != null) {
+            bits.push(t("charts.band").replace("{lo}", fmtNum(range[1])).replace("{hi}", fmtNum(range[2]) + unit));
+          }
+          return bits.join("<br>");
+        },
+      },
+      xAxis: Object.assign(axis, axisName(t(long ? "charts.axis_date" : "charts.axis_time"), "x")),
+      yAxis: Object.assign(
+        { type: "value", axisLabel: { formatter: fmtNum, showMaxLabel: false }, splitLine: { lineStyle: { type: "dashed", color: cssVar("--chart-grid", "#E3EAE6") } } },
+        axisName(valueName(data.unit), "y"),
+        valueRange(all, data.thresholds)
       ),
-    };
-    const opt = Object.assign(baseOption(data.unit), {
-      xAxis: timeAxis(measured.concat(expected)),
+      dataZoom: zoomControls(),
       series: [
         {
-          name: "rango",
-          type: "line",
-          data: band.map((b) => [b[0], b[1]]),
-          lineStyle: { opacity: 0 },
-          areaStyle: { opacity: 0 },
-          stack: "band",
-          symbol: "none",
-          tooltip: { show: true },
-          z: 1,
+          name: "rango", type: "line", stack: "band", symbol: "none", z: 1,
+          data: band.map(function (b) { return [b[0], b[1]]; }),
+          lineStyle: { opacity: 0 }, areaStyle: { opacity: 0 },
         },
         {
-          name: "rango",
-          type: "line",
-          data: band.map((b) => [b[0], (b[2] != null && b[1] != null ? b[2] - b[1] : null)]),
-          lineStyle: { opacity: 0 },
-          areaStyle: { color: cssVar("--accent-soft", "#ECEFFB"), opacity: 0.9 },
-          stack: "band",
-          symbol: "none",
-          z: 1,
+          name: "rango", type: "line", stack: "band", symbol: "none", z: 1,
+          data: band.map(function (b) { return [b[0], b[2] != null && b[1] != null ? b[2] - b[1] : null]; }),
+          lineStyle: { opacity: 0 }, areaStyle: { color: cssVar("--chart-band", "rgba(14,90,107,.12)") },
         },
-        {
-          name: "medido",
-          type: "line",
-          data: measured,
-          showSymbol: false,
-          lineStyle: { width: 2.2, color: cssVar("--chart-measured", "#14191F") },
-          markLine: markLine,
+        Object.assign(measuredLine(measured, ink, "medido"), {
           z: 3,
-        },
-        {
-          name: "esperado",
-          type: "line",
-          data: expected,
-          showSymbol: false,
-          lineStyle: {
-            width: 2,
-            type: "dashed",
-            color: cssVar("--st-vigilar", "#B08000"),
+          markLine: {
+            symbol: "none",
+            silent: true,
+            data: limitLines(data.thresholds).concat([
+              {
+                xAxis: data.now || data.reference_time,
+                lineStyle: { color: cssVar("--text-3", "#5B6676"), type: "solid" },
+                label: { formatter: data.now_label || t("charts.now"), align: data.data_until && !data.has_forecast ? "right" : "center", color: cssVar("--text-2", "#455061") },
+              },
+            ]),
           },
-          z: 4,
+        }),
+        {
+          name: "esperado", type: "line", data: expected, showSymbol: false, z: 4,
+          lineStyle: { width: 2, type: "dashed", color: cssVar("--chart-expected", "#0E5A6B") },
         },
+        lastPoint(measured, ink),
       ],
     });
     chart.setOption(opt, true);
@@ -320,47 +425,109 @@
     /* Un aviso de minutos sería invisible en un tramo de meses: se le da un ancho mínimo. */
     const times = measured.map(function (p) { return +new Date(p[0]); });
     const minWidth = Math.max((times[times.length - 1] - times[0]) / 300, 60000);
-    const markArea = (data.alert_windows || []).map((w) => {
+    const markArea = (data.alert_windows || []).map(function (w) {
       const from = +new Date(w.start);
       return [
-        { xAxis: from, itemStyle: { color: "rgba(217,96,26,0.18)" } },
+        { xAxis: from, itemStyle: { color: cssVar("--st-actuar", "#BF3F0B"), opacity: 0.16 } },
         { xAxis: Math.max(+new Date(w.end), from + minWidth) },
       ];
     });
     const unit = data.unit ? " " + data.unit : "";
-    const opt = Object.assign(baseOption(data.unit), {
-      grid: { left: 48, right: 16, top: 24, bottom: 56, containLabel: true },
+    const accent = cssVar("--accent", "#0E5A6B");
+    const opt = Object.assign(motion(), {
+      useUTC: true,
+      aria: { enabled: true, decal: { show: false } },
+      toolbox: toolbox(),
+      grid: { left: 64, right: 24, top: 48, bottom: 72 },
       tooltip: {
         trigger: "axis",
+        axisPointer: crosshair(),
         formatter: function (params) {
           if (!params || !params.length) return "";
           const p = params[0];
           return fmtMoment(p.value[0]) + "<br><strong>" + fmtNum(p.value[1]) + unit + "</strong>";
         },
       },
-      xAxis: timeAxis(measured),
-      dataZoom: [
-        { type: "inside" },
-        { type: "slider", height: 18, bottom: 6, labelFormatter: function (v) { return fmtDay(v); } },
-      ],
+      xAxis: Object.assign(timeAxis(measured), axisName(t(isLong(measured) ? "charts.axis_date" : "charts.axis_time"), "x")),
+      yAxis: Object.assign(
+        { type: "value", axisLabel: { formatter: fmtNum, showMaxLabel: false }, splitLine: { lineStyle: { type: "dashed", color: cssVar("--chart-grid", "#E3EAE6") } } },
+        axisName(valueName(data.unit), "y"),
+        valueRange(measured, data.thresholds)
+      ),
+      dataZoom: zoomControls(),
       series: [
-        {
-          name: "medido",
-          type: "line",
-          data: measured,
-          showSymbol: measured.length <= 60,
-          itemStyle: { color: cssVar("--chart-measured", "#14191F") },
-          lineStyle: { width: 1.6, color: cssVar("--chart-measured", "#14191F") },
-          markLine: {
-            symbol: "none",
-            silent: true,
-            data: limitLines(data.thresholds),
-          },
+        Object.assign(measuredLine(measured, accent, "medido"), {
+          markPoint: peakMark(measured, data.thresholds, accent),
+          markLine: { symbol: "none", silent: true, data: limitLines(data.thresholds) },
           markArea: { data: markArea, silent: true },
-        },
+        }),
       ],
     });
     chart.setOption(opt, true);
+    return chart;
+  }
+
+  /* Marca el valor más desfavorable: el más alto o, si hay un mínimo permitido (oxígeno), el más bajo. */
+  function peakMark(points, limits, color) {
+    if (points.length < 3) return undefined;
+    if (points.every(function (p) { return p[1] === points[0][1]; })) return undefined;
+    const low = (limits || []).some(function (l) { return l.direction === "below"; });
+    return {
+      symbol: "circle",
+      symbolSize: 10,
+      itemStyle: { color: color, borderColor: cssVar("--surface", "#FFFFFF"), borderWidth: 2 },
+      label: {
+        position: low ? "bottom" : "top",
+        color: cssVar("--text", "#132420"),
+        fontWeight: 600,
+        formatter: function (p) { return t(low ? "charts.low" : "charts.peak") + ": " + fmtNum(p.value); },
+      },
+      data: [{ type: low ? "min" : "max" }],
+    };
+  }
+
+  function barLabel(position) {
+    return {
+      show: true,
+      position: position,
+      color: cssVar("--text", "#132420"),
+      fontWeight: 600,
+      formatter: function (p) { return fmtNum(Array.isArray(p.value) ? p.value[1] : p.value); },
+    };
+  }
+
+  /* Barras horizontales: de ellas salen los rankings y las cuentas. */
+  function rankBars(el, labels, values, valueTitle, labelTitle) {
+    dispose(el);
+    const chart = initChart(el);
+    chart.setOption(
+      Object.assign(motion(), {
+        aria: { enabled: true, decal: { show: false } },
+        grid: { left: labelTitle ? 28 : 8, right: 56, top: 12, bottom: 32, containLabel: true },
+        tooltip: {
+          trigger: "axis",
+          axisPointer: { type: "shadow" },
+          formatter: function (ps) { return ps[0].name + "<br>" + valueTitle + ": <strong>" + fmtNum(ps[0].value) + "</strong>"; },
+        },
+        xAxis: Object.assign({ type: "value", splitNumber: 4, minInterval: 1, axisLabel: { formatter: fmtNum, hideOverlap: true } }, axisName(valueTitle, "x")),
+        yAxis: Object.assign(
+          { type: "category", data: labels, inverse: true, axisLine: { show: false }, axisTick: { show: false } },
+          labelTitle ? { name: labelTitle, nameLocation: "start", nameGap: 4, nameTextStyle: { align: "right", fontSize: 12 } } : {}
+        ),
+        series: [
+          {
+            type: "bar",
+            data: values,
+            barMaxWidth: 26,
+            itemStyle: { color: cssVar("--accent", "#0E5A6B"), borderRadius: [0, 4, 4, 0] },
+            emphasis: { itemStyle: { opacity: 0.8 } },
+            animationDelay: function (i) { return i * 60; },
+            label: barLabel("right"),
+          },
+        ],
+      }),
+      true
+    );
     return chart;
   }
 
@@ -372,28 +539,12 @@
       showMessage(el, data.empty_message || t("charts.empty_lead"));
       return null;
     }
-    dispose(el);
-    const chart = initChart(el);
-    const labels = items.map((i) => i.label);
-    const values = items.map((i) => i.value);
-    chart.setOption(
-      {
-        grid: { left: 120, right: 80, top: 8, bottom: 8 },
-        xAxis: { type: "value", show: false },
-        yAxis: { type: "category", data: labels, inverse: true, axisLine: { show: false }, axisTick: { show: false } },
-        series: [
-          {
-            type: "bar",
-            data: values,
-            barWidth: 16,
-            itemStyle: { color: cssVar("--accent", "#0E5A6B"), borderRadius: 6 },
-            label: { show: true, position: "right", formatter: function (p) { return fmtNum(p.value); } },
-          },
-        ],
-      },
-      true
+    return rankBars(
+      el,
+      items.map(function (i) { return i.label; }),
+      items.map(function (i) { return i.value; }),
+      data.axis || t("charts.axis_alerts")
     );
-    return chart;
   }
 
   function assistant(el, data) {
@@ -410,13 +561,17 @@
     }
     dispose(el);
     const chart = initChart(el);
-    chart.setOption(Object.assign(baseOption(), {
-      xAxis: { type: "category", data: categories, axisLabel: { color: cssVar("--chart-axis", "#455061") } },
-      yAxis: { type: "value", axisLabel: { color: cssVar("--chart-axis", "#455061") }, splitLine: { lineStyle: { color: cssVar("--chart-grid", "#E6EAEF") } } },
+    chart.setOption(Object.assign(motion(), {
+      aria: { enabled: true, decal: { show: false } },
+      grid: { left: 16, right: 16, top: 24, bottom: 16, containLabel: true },
+      tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, valueFormatter: fmtNum },
+      xAxis: { type: "category", data: categories, axisLabel: { hideOverlap: true } },
+      yAxis: Object.assign({ type: "value", axisLabel: { formatter: fmtNum } }, axisName(data.axis || data.unit || t("charts.alerts"), "y")),
       series: [{
         type: "bar",
         data: values,
         itemStyle: { color: cssVar("--accent", "#0E5A6B") },
+        label: values.length <= 12 ? barLabel("top") : undefined,
       }],
     }), true);
     return chart;
@@ -435,90 +590,155 @@
        décimas de %, así que en un solo eje unos esconderían a los otros. */
     const n = gases.length;
     const single = n === 1;
-    const top = 28;
-    const band = 112;
-    const foot = data.agrupado === "hora" ? 32 : 64;
-    el.style.height = single ? "" : top + band * n + foot + "px";
+    const top = 56;
+    const band = single ? 320 : 128;
+    const foot = 36;
+    el.style.height = top + band * n + foot + "px";
     const chart = initChart(el);
+    const palette = ["--data-1", "--data-2", "--data-3", "--data-4", "--data-5", "--data-6"];
     const all = [];
-    const series = gases.map(function (gas, idx) {
-      const pts = (gas.puntos || []).map(function (p) {
-        return [p[0], p[1]];
-      });
+    const series = [];
+    const names = gases.map(function (gas) {
+      return (gas.codigo || "") + (gas.unidad ? " (" + gas.unidad + ")" : "");
+    });
+    gases.forEach(function (gas, idx) {
+      const color = cssVar(palette[idx % palette.length], "#0E5A6B");
+      const pts = (gas.puntos || []).map(function (p) { return [p[0], p[1]]; });
       all.push.apply(all, pts);
-      return {
-        name: (gas.codigo || "") + (gas.unidad ? " (" + gas.unidad + ")" : ""),
-        type: "line",
-        data: pts,
-        showSymbol: pts.length <= 60,
-        connectNulls: false,
+      series.push(Object.assign(measuredLine(pts, color, names[idx]), {
         xAxisIndex: idx,
         yAxisIndex: idx,
-        lineStyle: { width: 2 },
+        z: 2,
         markLine: {
           symbol: "none",
           silent: true,
-          label: { show: single },
           data: limitLines(gas.limites).map(function (line) {
             return single ? line : Object.assign({}, line, { label: { show: false } });
           }),
         },
-        z: 2 + idx,
-      };
+      }));
     });
-    const opt = {
-      useUTC: true,
-      aria: { enabled: true, decal: { show: false } },
-      legend: single ? { top: 0, left: 0 } : undefined,
-      title: single ? undefined : series.map(function (s, i) {
-        return { text: s.name, left: 12, top: 6 + i * band, textStyle: { fontSize: 13, fontWeight: 600 } };
-      }),
-      grid: single
-        ? { left: 48, right: 16, top: 36, bottom: foot, containLabel: true }
-        : series.map(function (_s, i) {
-            return { left: 72, right: 16, top: top + 4 + i * band, height: band - 44 };
+    /* Avisos sobre la línea: un punto del color de su nivel, más grande si hubo varios. */
+    ["vigilar", "actuar", "evacuar"].forEach(function (level) {
+      gases.forEach(function (gas, idx) {
+        const pts = (gas.avisos || []).filter(function (a) { return a[2] === level; });
+        if (!pts.length) return;
+        series.push({
+          name: levelWord(level),
+          type: "scatter",
+          xAxisIndex: idx,
+          yAxisIndex: idx,
+          data: pts.map(function (a) { return { value: [a[0], a[1], a[3]] }; }),
+          symbolSize: function (v) { return Math.min(6 + Math.sqrt(v[2]) * 2, 14); },
+          itemStyle: { color: levelColor(level), borderColor: cssVar("--surface", "#FFFFFF"), borderWidth: 1 },
+          z: 5,
+        });
+      });
+    });
+    const times = all.map(function (p) { return +new Date(p[0]); });
+    const from = times.reduce(function (a, b) { return Math.min(a, b); }, Infinity);
+    const to = times.reduce(function (a, b) { return Math.max(a, b); }, -Infinity);
+    const every = gases.map(function (_g, i) { return i; });
+    const isLevel = {};
+    ["vigilar", "actuar", "evacuar"].forEach(function (k) { isLevel[levelWord(k)] = true; });
+    chart.setOption(
+      Object.assign(motion(), {
+        useUTC: true,
+        aria: { enabled: true, decal: { show: false } },
+        toolbox: toolbox(),
+        legend: {
+          top: 0,
+          left: 12,
+          data: ["vigilar", "actuar", "evacuar"].map(levelWord).filter(function (w) {
+            return series.some(function (s) { return s.name === w; });
           }),
-      axisPointer: { link: [{ xAxisIndex: "all" }] },
-      tooltip: {
-        trigger: "axis",
-        formatter: function (params) {
-          if (!params || !params.length) return "";
-          return [fmtMoment(params[0].value[0])]
-            .concat(params.map(function (p) {
-              return p.marker + p.seriesName + ": " + fmtNum(p.value[1]);
-            }))
-            .join("<br>");
         },
-      },
-      xAxis: series.map(function (_s, i) {
-        const axis = timeAxis(all);
-        const times = all.map(function (p) { return +new Date(p[0]); });
-        axis.gridIndex = i;
-        axis.min = Math.min.apply(null, times);
-        axis.max = Math.max.apply(null, times);
-        axis.axisLine = { onZero: false };
-        axis.axisLabel.show = i === n - 1;
-        return axis;
+        title: names.map(function (name, i) {
+          return { text: name, left: 12, top: 30 + i * band, textStyle: { fontSize: 13, fontWeight: 600, color: cssVar("--text", "#132420") } };
+        }),
+        grid: gases.map(function (_g, i) {
+          return { left: 72, right: 24, top: top + i * band, height: band - 48 };
+        }),
+        axisPointer: { link: [{ xAxisIndex: "all" }] },
+        tooltip: {
+          trigger: "axis",
+          axisPointer: { type: "line" },
+          formatter: function (params) {
+            if (!params || !params.length) return "";
+            return [fmtMoment(params[0].value[0])]
+              .concat(params.map(function (p) {
+                if (isLevel[p.seriesName]) {
+                  const k = p.value[2];
+                  return p.marker + t(k === 1 ? "charts.one_alert_here" : "charts.alerts_here").replace("{n}", k).replace("{nivel}", p.seriesName);
+                }
+                return p.marker + p.seriesName + ": <strong>" + fmtNum(p.value[1]) + "</strong>";
+              }))
+              .join("<br>");
+          },
+        },
+        xAxis: gases.map(function (_g, i) {
+          const axis = timeAxis(all);
+          axis.gridIndex = i;
+          axis.min = from;
+          axis.max = to;
+          axis.axisLine = { onZero: false };
+          axis.axisLabel.show = i === n - 1;
+          return i === n - 1 ? Object.assign(axis, axisName(t(isLong(all) ? "charts.axis_date" : "charts.axis_time"), "x")) : axis;
+        }),
+        yAxis: gases.map(function (gas, i) {
+          return Object.assign(
+            { type: "value", gridIndex: i, splitNumber: single ? 5 : 2, axisLabel: { formatter: fmtNum } },
+            single ? axisName(valueName(gas.unidad), "y") : {},
+            valueRange(gas.puntos || [], gas.limites)
+          );
+        }),
+        dataZoom: zoomControls({ xAxisIndex: every }),
+        series: series,
       }),
-      yAxis: series.map(function (_s, i) {
-        return {
-          type: "value",
-          gridIndex: i,
-          splitNumber: single ? 5 : 2,
-          splitLine: { show: true },
-          axisLabel: { formatter: function (v) { return fmtNum(v); } },
-        };
+      true
+    );
+    return chart;
+  }
+
+  /* Barras apiladas por nivel, una por día. Sirve al tablero y al resumen de gerencia. */
+  function alertBars(el, days, byLevel) {
+    dispose(el);
+    const chart = initChart(el);
+    const pretty = days.map(function (d) { return d.split("-").reverse().join("/"); });
+    const many = days.length > 14;
+    chart.setOption(
+      Object.assign(motion(), {
+        aria: { enabled: true, decal: { show: false } },
+        legend: { top: 0, left: 0 },
+        grid: { left: 60, right: 16, top: 40, bottom: many ? 76 : 52 },
+        tooltip: {
+          trigger: "axis",
+          axisPointer: { type: "shadow" },
+          formatter: function (ps) {
+            const total = ps.reduce(function (a, p) { return a + (p.value || 0); }, 0);
+            return [ps[0].name]
+              .concat(ps.filter(function (p) { return p.value; }).map(function (p) { return p.marker + p.seriesName + ": " + p.value; }))
+              .concat("<strong>" + t("charts.total").replace("{n}", total) + "</strong>")
+              .join("<br>");
+          },
+        },
+        xAxis: Object.assign({ type: "category", data: pretty, axisLabel: { hideOverlap: true } }, axisName(t("charts.axis_day"), "x")),
+        yAxis: Object.assign({ type: "value" }, countAxis(), axisName(t("charts.axis_alerts"), "y"), { nameGap: 36 }),
+        dataZoom: many ? zoomControls().map(function (z) { return Object.assign(z, { labelFormatter: undefined }); }) : undefined,
+        series: ["vigilar", "actuar", "evacuar"].map(function (level) {
+          return {
+            name: levelWord(level),
+            type: "bar",
+            stack: "avisos",
+            barMaxWidth: 28,
+            data: byLevel[level] || [],
+            itemStyle: { color: levelColor(level) },
+            emphasis: { focus: "series" },
+          };
+        }),
       }),
-      dataZoom:
-        data.agrupado !== "hora"
-          ? [
-              { type: "inside", xAxisIndex: "all" },
-              { type: "slider", xAxisIndex: "all", height: 18, bottom: 4, labelFormatter: function (v) { return fmtDay(v); } },
-            ]
-          : [{ type: "inside", xAxisIndex: "all" }],
-      series: series,
-    };
-    chart.setOption(opt, true);
+      true
+    );
     return chart;
   }
 
@@ -530,35 +750,7 @@
       showMessage(el, t("charts.empty_generic"));
       return null;
     }
-    dispose(el);
-    const chart = initChart(el);
-    const s = data.series || {};
-    const levels = [
-      ["vigilar", cssVar("--st-vigilar", "#B08000")],
-      ["actuar", cssVar("--st-actuar", "#BF3F0B")],
-      ["evacuar", cssVar("--st-evacuar", "#A3141E")],
-    ];
-    chart.setOption(
-      {
-        aria: { enabled: true, decal: { show: false } },
-        legend: { top: 0, left: 0 },
-        grid: { left: 48, right: 16, top: 32, bottom: 40, containLabel: true },
-        tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
-        xAxis: { type: "category", data: dias },
-        yAxis: Object.assign({ type: "value" }, countAxis()),
-        series: levels.map(function (pair) {
-          return {
-            name: pair[0],
-            type: "bar",
-            stack: "avisos",
-            data: s[pair[0]] || [],
-            itemStyle: { color: pair[1], borderRadius: [2, 2, 0, 0] },
-          };
-        }),
-      },
-      true
-    );
-    return chart;
+    return alertBars(el, dias, data.series || {});
   }
 
   function tableroCalor(el, data) {
@@ -574,30 +766,41 @@
       /* El servidor manda [zona, hora, valor]; el eje X son las horas. */
       return [v[1], v[0], v[2] == null ? "-" : v[2]];
     });
+    const hours = (data.horas || []).map(function (h) { return String(h).padStart(2, "0") + ":00"; });
     chart.setOption(
-      {
+      Object.assign(motion(), {
         aria: { enabled: true, decal: { show: false } },
-        grid: { left: 80, right: 24, top: 16, bottom: 48, containLabel: true },
-        tooltip: { position: "top" },
-        xAxis: { type: "category", data: data.horas || [], splitArea: { show: true } },
-        yAxis: { type: "category", data: data.zonas || [], splitArea: { show: true } },
+        grid: { left: 24, right: 24, top: 16, bottom: 88, containLabel: true },
+        tooltip: {
+          position: "top",
+          formatter: function (p) {
+            const v = p.value[2];
+            const text = v === "-" ? t("charts.no_readings") : t("charts.at_limit").replace("{pct}", fmtNum(Math.round(v * 100)));
+            return data.zonas[p.value[1]] + ", " + hours[p.value[0]] + "<br><strong>" + text + "</strong>";
+          },
+        },
+        xAxis: Object.assign({ type: "category", data: hours, splitArea: { show: true }, axisLabel: { hideOverlap: true } }, axisName(t("charts.axis_hour"), "x")),
+        yAxis: { type: "category", data: data.zonas || [], splitArea: { show: true }, name: t("charts.axis_zone"), nameLocation: "end", nameGap: 4 },
         visualMap: {
           min: 0,
           max: 2,
-          calculable: false,
+          calculable: true,
           orient: "horizontal",
           left: "center",
-          bottom: 0,
+          bottom: 4,
+          text: [t("charts.over"), t("charts.far")],
+          formatter: function (v) { return Math.round(v * 100) + " %"; },
           inRange: { color: [cssVar("--surface-2", "#EBF0ED"), cssVar("--st-vigilar", "#B08000"), cssVar("--st-evacuar", "#A3141E")] },
         },
         series: [
           {
             type: "heatmap",
             data: vals,
-            emphasis: { itemStyle: { shadowBlur: 6 } },
+            itemStyle: { borderColor: cssVar("--surface", "#FFFFFF"), borderWidth: 2, borderRadius: 3 },
+            emphasis: { itemStyle: { borderColor: cssVar("--text", "#132420"), borderWidth: 2 } },
           },
         ],
-      },
+      }),
       true
     );
     return chart;
@@ -611,33 +814,12 @@
       showMessage(el, t("charts.empty_generic"));
       return null;
     }
-    dispose(el);
-    const chart = initChart(el);
-    const labels = items.map(function (i) {
-      return i.nombre;
-    });
-    const values = items.map(function (i) {
-      return i.valor;
-    });
-    chart.setOption(
-      {
-        aria: { enabled: true, decal: { show: false } },
-        grid: { left: 8, right: 48, top: 8, bottom: 8, containLabel: true },
-        xAxis: Object.assign({ type: "value" }, countAxis()),
-        yAxis: { type: "category", data: labels, inverse: true, axisLine: { show: false }, axisTick: { show: false } },
-        series: [
-          {
-            type: "bar",
-            data: values,
-            barMaxWidth: 28,
-            itemStyle: { color: cssVar("--data-1", "#1F5A3D"), borderRadius: [0, 2, 2, 0] },
-            label: { show: true, position: "right", formatter: function (p) { return String(Math.round(p.value)); } },
-          },
-        ],
-      },
-      true
+    return rankBars(
+      el,
+      items.map(function (i) { return i.nombre; }),
+      items.map(function (i) { return i.valor; }),
+      t(data.cuenta === "lecturas" ? "charts.axis_readings" : "charts.axis_alerts")
     );
-    return chart;
   }
 
   function resumenTrend(el, data) {
@@ -648,31 +830,11 @@
       showMessage(el, t("charts.empty_generic"));
       return null;
     }
-    dispose(el);
-    const chart = initChart(el);
-    chart.setOption(
-      {
-        aria: { enabled: true, decal: { show: false } },
-        grid: { left: 48, right: 16, top: 16, bottom: 40, containLabel: true },
-        tooltip: { trigger: "axis" },
-        xAxis: {
-          type: "category",
-          data: points.map(function (p) { return p.date; }),
-          axisLabel: { hideOverlap: true },
-        },
-        yAxis: Object.assign({ type: "value" }, countAxis()),
-        series: [
-          {
-            type: "bar",
-            data: points.map(function (p) { return p.count; }),
-            barMaxWidth: 28,
-            itemStyle: { color: cssVar("--c-bosque", "#1F5A3D"), borderRadius: [2, 2, 0, 0] },
-          },
-        ],
-      },
-      true
-    );
-    return chart;
+    const byLevel = {};
+    ["vigilar", "actuar", "evacuar"].forEach(function (k) {
+      byLevel[k] = points.map(function (p) { return p[k] || 0; });
+    });
+    return alertBars(el, points.map(function (p) { return p.date; }), byLevel);
   }
 
   PG.charts = {
@@ -707,6 +869,8 @@
       : [];
     nodes.forEach((el) => {
       const kind = el.getAttribute("data-chart");
+      /* El tablero pone la dirección de sus datos justo después. */
+      if (el.hasAttribute("data-tablero-api") && !el.hasAttribute("data-url")) return;
       let payload = {};
       const raw = el.getAttribute("data-payload");
       if (raw) {

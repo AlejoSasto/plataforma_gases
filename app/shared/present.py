@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -61,7 +61,7 @@ def present_card(card: dict[str, Any]) -> dict[str, Any]:
     level = copy.status_key(card.get("risk_level"))
     last = card.get("last_value")
     unit = card.get("unit") or "%"
-    now_txt = f"{last} {unit}" if last not in (None, "") else "—"
+    now_txt = f"{str(last).replace('.', ',')} {unit}" if last not in (None, "") else "—"
     expected = card.get("predicted_concentration")
     expected_txt = copy.expected_around(expected, unit) if expected is not None else copy.NO_MODEL
     return {
@@ -115,17 +115,14 @@ def present_alert(alert: dict[str, Any]) -> dict[str, Any]:
         why=str(why).rstrip("."),
         action=str(action).rstrip("."),
         kind=kind if kind in {"anticipado", "confirmado"} else "confirmado",
+        below=alert.get("limit_direction") == "below",
     )
-    status_ui = {
-        "abierta": "Abierto",
-        "reconocida": "Visto",
-        "resuelta": "Cerrado",
-    }.get(alert.get("status") or "", alert.get("status") or "")
+    status_ui = copy.ALERT_STATE.get(alert.get("status") or "", alert.get("status") or "")
     kind_key = kind if kind in {"anticipado", "confirmado"} else "confirmado"
     kind_info = copy.ALERT_KIND[kind_key]
     unit = (alert.get("unit") or "").strip()
 
-    def _with_unit(value: Any) -> Optional[str]:
+    def _with_unit(value: Any) -> str | None:
         if value is None:
             return None
         return f"{copy.number_es(value)} {unit}".strip()
@@ -170,7 +167,7 @@ def present_alert(alert: dict[str, Any]) -> dict[str, Any]:
             # Marcas del sistema (UTC real) → hora de Colombia, como la fecha de carga.
             # Los avisos históricos nacen de una medición: su inicio y su cierre ya
             # vienen con la hora de pared del detector.
-            from_reading = alert.get("origin") == "historico" and key != "acknowledged_at"
+            from_reading = alert.get("origin") in copy.WALL_CLOCK_ORIGINS and key != "acknowledged_at"
             if val.tzinfo is not None and not from_reading:
                 val = val.astimezone(BOGOTA)
             presented[key] = format_datetime_short(val)
@@ -244,12 +241,25 @@ def chart_now_and_next(
                 continue
             measured.append({"t": ts.isoformat(), "v": p.get("leyendo")})
     data_until = series.get("data_until") or ref.isoformat()
+    until_label = format_datetime_short(_parse_ts(data_until) or ref)
+    texts = {
+        "gas": series.get("gas_type") or "Gas",
+        "codigo": series.get("sensor_code") or "",
+        "zona": series.get("site_name") or "—",
+        "fecha": until_label,
+    }
     return {
+        "title": copy.CHART_NOW["title"].format(**texts).strip(),
+        "sub": copy.CHART_NOW["sub" if thresholds else "sub_no_limit"].format(**texts),
         "measured": measured,
         "expected": expected,
         "band": band,
         "thresholds": thresholds,
         "now": ref.isoformat(),
+        # «Ahora» solo si de verdad es ahora: con datos viejos es la última lectura.
+        "now_label": None
+        if datetime.now(UTC) - ref < timedelta(hours=6)
+        else copy.CHART_NOW["last_mark"],
         "reference_time": ref.isoformat(),
         "data_until": data_until,
         "data_until_label": format_datetime_short(_parse_ts(data_until) or ref),
@@ -263,53 +273,100 @@ def chart_now_and_next(
     }
 
 
-def reliability_snapshot(db: Session) -> dict[str, Any]:
-    from app.modules.alerts.models import AlertOutcome
+def chart_around_alert(db: Session, alert: Any) -> dict[str, Any]:
+    """Lecturas del detector desde una hora antes del aviso hasta media hora después."""
+    from app.modules.sensors_ingestion.models import GasReading, Sensor, Site
+    from app.shared.formatting import display_gas, display_sensor_code, display_site_name
 
-    rows = db.query(AlertOutcome).all()
-    if not rows:
+    if alert.origin not in copy.WALL_CLOCK_ORIGINS:
+        return chart_now_and_next(db, alert.sensor_id)
+    at = alert.created_at
+    sensor, site = (
+        db.query(Sensor, Site).outerjoin(Site, Site.id == Sensor.site_id).filter(Sensor.id == alert.sensor_id).one()
+    )
+    rows = (
+        db.query(GasReading.tiempo_inicio, GasReading.leyendo)
+        .filter(
+            GasReading.sensor_id == sensor.id,
+            GasReading.tiempo_inicio >= at - timedelta(minutes=60),
+            GasReading.tiempo_inicio <= at + timedelta(minutes=30),
+        )
+        .order_by(GasReading.tiempo_inicio)
+        .all()
+    )
+    return {
+        "title": copy.CHART_NOW["title"].format(
+            gas=display_gas(sensor.gas_type), codigo=display_sensor_code(sensor.code)
+        ),
+        "sub": copy.CHART_NOW["sub_alert"].format(
+            zona=display_site_name(site.name) if site else "—", fecha=format_datetime_short(at)
+        ),
+        "measured": [{"t": t.isoformat(), "v": v} for t, v in rows],
+        "expected": [],
+        "band": [],
+        "thresholds": limits_in_unit(db, sensor.gas_type, sensor.unit),
+        "now": at.isoformat(),
+        "now_label": copy.CHART_NOW["alert_mark"],
+        "unit": sensor.unit,
+        "empty_message": None if rows else copy.CHART_EMPTY,
+        "has_forecast": False,
+    }
+
+
+def reliability_snapshot(db: Session) -> dict[str, Any]:
+    from app.modules.alerts.models import Alert, AlertOutcome
+
+    rows = (
+        db.query(AlertOutcome.outcome, AlertOutcome.lead_minutes, Alert.created_at)
+        .join(Alert, Alert.id == AlertOutcome.alert_id)
+        .all()
+    )
+    leads: list[float] = []
+    dates: list[datetime] = []
+    timely = missed = unnecessary = 0
+    for outcome, lead, created in rows:
+        key = (outcome or "").lower()
+        if key in {"acierto", "timely", "a_tiempo", "acertado"}:
+            timely += 1
+            if lead is not None:
+                leads.append(float(lead))
+        elif key in {"omitido", "fn", "no_avisado"}:
+            missed += 1
+        elif key in {"falsa", "falsa_alarma", "fa", "innecesario"}:
+            unnecessary += 1
+        else:
+            continue
+        dates.append(created)
+    # «De cada 10 situaciones peligrosas»: los avisos innecesarios no son situaciones.
+    total = timely + missed
+    if not total:
         return {
             "has_data": False,
             "recall_phrase": "Aún no hay suficientes situaciones para hablar de anticipación.",
+            "fa_phrase": "Todavía no contamos avisos innecesarios.",
             "lead_phrase": "Cuando haya avisos evaluados, aquí veremos los minutos de anticipación.",
-            "fa_phrase": "Todavía no contamos avisos innecesarios por turno.",
             "missed": 0,
             "timely": 0,
-            "unnecessary": 0,
+            "unnecessary": unnecessary,
             "total": 0,
             "lead_avg": None,
             "pictogram_ok": 0,
-            "trend": [],
+            "period_label": "",
         }
-    timely = 0
-    missed = 0
-    fa = 0
-    leads: list[float] = []
-    for row in rows:
-        outcome = (row.outcome or "").lower()
-        if outcome in {"acierto", "timely", "a_tiempo", "acertado"}:
-            timely += 1
-        elif outcome in {"omitido", "fn", "no_avisado"}:
-            missed += 1
-        elif outcome in {"falsa", "fa", "innecesario"}:
-            fa += 1
-        if row.lead_minutes is not None:
-            leads.append(float(row.lead_minutes))
-    total = max(len(rows), 1)
     per_10 = round(10 * timely / total)
     lead_avg = round(sum(leads) / len(leads)) if leads else None
     return {
         "has_data": True,
         "recall_phrase": copy.reliability_recall(per_10),
-        "lead_phrase": copy.reliability_lead(lead_avg or 0),
-        "fa_phrase": copy.reliability_fa(fa),
+        "lead_phrase": copy.reliability_lead(lead_avg) if lead_avg is not None else "",
+        "fa_phrase": copy.reliability_fa(unnecessary),
         "missed": missed,
         "timely": timely,
-        "unnecessary": fa,
-        "total": len(rows),
+        "unnecessary": unnecessary,
+        "total": total,
         "lead_avg": lead_avg,
         "pictogram_ok": per_10,
-        "trend": [],
+        "period_label": f"{min(dates):%d/%m/%Y} – {max(dates):%d/%m/%Y}",
     }
 
 
@@ -318,7 +375,7 @@ def data_quality(db: Session) -> dict[str, Any]:
 
     from app.modules.sensors_ingestion.models import DataQualityIssue, GasReading, Sensor
 
-    since = datetime.now(timezone.utc) - timedelta(hours=24)
+    since = datetime.now(UTC) - timedelta(hours=24)
     coverage = (
         db.query(Sensor.id, Sensor.code, func.count(GasReading.id))
         .outerjoin(
@@ -380,7 +437,7 @@ def list_limits(db: Session) -> list[dict[str, Any]]:
     return out
 
 
-def _parse_ts(value: Any) -> Optional[datetime]:
+def _parse_ts(value: Any) -> datetime | None:
     if value is None:
         return None
     if isinstance(value, datetime):
@@ -391,15 +448,15 @@ def _parse_ts(value: Any) -> Optional[datetime]:
         except ValueError:
             return None
     if ts.tzinfo is None:
-        ts = ts.replace(tzinfo=timezone.utc)
+        ts = ts.replace(tzinfo=UTC)
     return ts
 
 
-def _minutes_from(value: Any) -> Optional[int]:
+def _minutes_from(value: Any) -> int | None:
     ts = _parse_ts(value)
     if ts is None:
         return None
-    delta = (ts - datetime.now(timezone.utc)).total_seconds() / 60.0
+    delta = (ts - datetime.now(UTC)).total_seconds() / 60.0
     if delta <= 0:
         return None
     return int(round(delta))

@@ -40,7 +40,7 @@ def alert_quick(db: Session, user, alert_id: int) -> dict[str, Any]:
     if alert.sensor_id is not None and alert.sensor_id not in set(visible_sensor_ids(db, user)):
         raise PermissionDeniedError("Aviso fuera de tu alcance")
     data = present.present_alert(alerts_service.alert_to_dict(db, alert))
-    chart_payload = present.chart_now_and_next(db, alert.sensor_id, hours=1.0)
+    chart_payload = present.chart_around_alert(db, alert)
     return {
         "alert": data,
         "chart_payload": chart_payload,

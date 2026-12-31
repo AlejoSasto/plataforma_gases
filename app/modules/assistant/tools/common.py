@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.modules.assistant.scope import resolve_equipo, visible_sensor_ids
 from app.modules.sensors_ingestion import query as readings
 from app.modules.users.models import User
+from app.shared.copy import WALL_CLOCK_ORIGINS
 
 
 def validation_error(exc: ValidationError) -> dict[str, str]:
@@ -66,7 +67,7 @@ def equipo_ids(db: Session, user: User, equipo: str | None) -> list[int] | dict[
 
 
 def is_historic(end: datetime | None, data_until: str | None, origin: str | None) -> bool:
-    if origin == "historico":
+    if origin in WALL_CLOCK_ORIGINS:
         return True
     if not data_until:
         return False

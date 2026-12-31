@@ -45,6 +45,13 @@
   }
 
   document.addEventListener("click", function (e) {
+    var open = e.target.closest("[data-open-row]");
+    var row = open && open.closest("[data-modal]");
+    if (row) {
+      e.preventDefault();
+      openModal(row, row.getAttribute("data-modal"));
+      return;
+    }
     if (e.target.closest("button, a, input, textarea, select, [data-ack], [data-resolve], [data-download], [data-confirm]")) return;
     var trigger = e.target.closest("[data-modal]");
     if (!trigger) return;
